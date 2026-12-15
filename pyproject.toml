@@ -1,0 +1,39 @@
+[project]
+name = "spelunking"
+version = "0.2.0"
+description = "Type or talk to a floating bar and Claude works your Mac while you steer."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "The Spelunking authors"}]
+keywords = ["macos", "automation", "claude", "computer-use", "agent"]
+requires-python = ">=3.11"
+dependencies = [
+  "claude-agent-sdk>=0.2.170",
+  "PySide6-Essentials>=6.7",
+  "Pillow>=10",
+  "numpy>=1.26",
+  "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'",
+  "pyobjc-framework-Cocoa>=10; sys_platform == 'darwin'",
+]
+
+[project.optional-dependencies]
+voice = ["sounddevice>=0.4.6", "pywhispercpp>=1.2"]
+dev = ["pytest>=8"]
+
+[project.urls]
+Repository = "https://github.com/nilolabs6901/spelunking"
+
+[project.scripts]
+spelunking = "spelunking.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/spelunking"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
