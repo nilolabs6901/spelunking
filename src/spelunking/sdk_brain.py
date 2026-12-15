@@ -57,8 +57,8 @@ NO_CLAUDE_CODE = ("Claude Code was not found on this Mac. Install it, or set cla
 STOP_IGNORED = ("Claude Code did not stop when asked, so Spelunking closed that session. "
                 "Your next instruction starts a new one.")
 _ASSISTANT_ERRORS = {
-    "authentication_failed": "Claude Code is not signed in. Set ANTHROPIC_API_KEY or sign in to Claude Code, "
-                             "then try again.",
+    "authentication_failed": "Claude Code is not signed in. Set ANTHROPIC_API_KEY in the shell you start "
+                             "Spelunking from, then try again.",
     "billing_error": "Claude reported a billing problem with the account.",
     "rate_limit": "Claude reported a usage limit. Try again after it resets.",
     "invalid_request": "Claude rejected the request.",

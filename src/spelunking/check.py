@@ -33,7 +33,7 @@ def _claude(config: Config, policy: SignInPolicy, environ: Mapping[str, str]) ->
         results = [CheckResult("Claude Code", True, path)]
     else:
         results = [CheckResult(
-            "Claude Code", False, "Not found. Install Claude Code, then sign in or set an API key.")]
+            "Claude Code", False, "Not found. Install Claude Code, then set ANTHROPIC_API_KEY. See the README.")]
     results.extend(CheckResult(*line) for line in policy.check(environ, path))
     return results
 

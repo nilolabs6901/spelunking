@@ -45,7 +45,9 @@ class UsageMeter:
         if last is None:
             return ""
         if last.cost_usd is not None:
-            return (f"Last task about {format_usd(last.cost_usd)} · "
+            cost = format_usd(last.cost_usd)
+            about = "" if cost.startswith("under") else "about "
+            return (f"Last task {about}{cost} · "
                     f"{format_usd(self.total_usd)} since launch · {last.label}")
         if last.tokens <= 0:
             return ""  # Claude Code gave no figures for it at all

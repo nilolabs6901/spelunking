@@ -135,8 +135,8 @@ class OpenPolicy:
             return [CheckLine("Sign-in", True, f"Claude Code is signed in ({auth.get('authMethod')}).")]
         return [CheckLine(
             "Sign-in", False,
-            "Claude Code is not signed in. Set ANTHROPIC_API_KEY to an Anthropic API key, "
-            "or run `claude` and sign in there.")]
+            "Claude Code is not signed in. Set ANTHROPIC_API_KEY to an Anthropic API key "
+            "in the shell you start Spelunking from.")]
 
 
 def _on_a_plan(auth: dict | None) -> bool:

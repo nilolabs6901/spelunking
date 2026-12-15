@@ -50,3 +50,9 @@ def test_a_task_claude_code_gave_no_figures_for_shows_nothing():
     meter.add(TaskUsage(None, 0, "x"))
     assert meter.text() == "" and meter.tasks == 1
     assert meter.log_line() == "usage task_usd=unknown tokens=0 total_usd=0.0000 tasks=1"
+
+
+def test_a_task_that_cost_almost_nothing_reads_naturally():
+    meter = UsageMeter()
+    meter.add(TaskUsage(0.0002, 900, "label"))
+    assert meter.text() == "Last task under $0.001 · under $0.001 since launch · label"
