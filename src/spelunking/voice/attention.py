@@ -29,6 +29,7 @@ class Heard:
     text: str
     started: float
     ended: float
+    held: bool = False    # said while the talk key was held: meant for Spelunking
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,7 @@ class Scene:
     others_on_mic: bool             # another app had the microphone while the phrase was spoken
     others_playing: bool            # this Mac was playing sound while the phrase was spoken
     judge_start_age: float | None   # seconds since the judge started a task that has not clicked or typed yet
+    held: bool = False              # said while the talk key was held
 
 
 @dataclass(frozen=True)
@@ -159,6 +161,10 @@ def decide(text: str, scene: Scene, name: str, spellings: Iterable[str] = ()) ->
         return Verdict("pass", said, "all")
     # A stop or a plain no is never the name, however close a chosen name comes to one.
     stop, no = is_stop_phrase(said), is_plain_no(said)
+    if scene.held and not stop:
+        # Holding the key is the clearest way to say "this is for you", so it counts
+        # as the name does, a yes to a question included. A stop is still a stop.
+        return Verdict("pass", said, "held")
     addressed, rest = (False, "") if stop or no else match_name(said, name, spellings)
     if addressed:
         return Verdict("pass", rest, "name") if rest else Verdict("wake", reason="name")

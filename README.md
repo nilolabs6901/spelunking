@@ -213,6 +213,13 @@ or the file is damaged, Spelunking says why and shows the bar.
 
 ## Who the microphone answers to
 
+**Hold to talk.** Hold right Option, say what you want, and let go. It listens while the
+key is down even when the microphone is off, needs no name, and sends what you said as
+soon as you let go, pauses and all. A yes said while holding answers a question. If you
+press another key while holding, it was a shortcut (option+e and the like) and nothing is
+sent. The key can be changed or switched off under "Hold to talk" in Settings. The orb
+brightens while you hold. A tap shorter than a quarter of a second sends nothing.
+
 Settings has "Answer to", with three choices. Name only is the default.
 
 | Choice | What is acted on |

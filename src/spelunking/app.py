@@ -235,6 +235,7 @@ class _Signals(QObject):
     kill = Signal()
     activity = Signal()
     heard = Signal(object)  # a voice.attention.Heard
+    talk = Signal(str)      # the talk key: "down", "up" or "cancel"
     judged = Signal(object)  # (ticket, the judge's answer, milliseconds it took)
     mic_error = Signal(str)
 
@@ -349,6 +350,8 @@ class SpelunkingApp:
         self._mic = None
         self._transcriber = None
         self._voice_on = False
+        self._holding = False        # the talk key is down
+        self._talk_opened = False    # the microphone is on only for that
         self.judge: Judge | None = None
         self.watch: MicWatch | None = None
         self._awake_until = 0.0
@@ -415,8 +418,10 @@ class SpelunkingApp:
             on_user_activity=self._user_active_from_tap,
             on_kill=self._kill_from_tap,
             on_hotkey=self.signals.hotkey.emit,
+            on_talk=self.signals.talk.emit,
             esc_window_s=self.config.esc_window_s,
         )
+        self.arbiter.set_talk_key(self.config.talk_key)
         self.tap = backends.make_tap(self.arbiter) if backends.make_tap else None
         self._connect()
         self._show_windows()
@@ -553,6 +558,7 @@ class SpelunkingApp:
         signals.activity.connect(self._refresh_state)
         signals.heard.connect(self._hear)
         signals.judged.connect(self._on_judged)
+        signals.talk.connect(self._talk)
         signals.mic_error.connect(self._on_mic_error)
         if self.orb is not None:
             self.orb.clicked.connect(lambda: self.toggle_bar())
@@ -778,6 +784,7 @@ class SpelunkingApp:
             others_on_mic=on_mic,
             others_playing=playing,
             judge_start_age=None if started is None else self._clock() - started,
+            held=heard is not None and heard.held,
         )
 
     def _hear(self, heard: Heard) -> None:
@@ -816,7 +823,7 @@ class SpelunkingApp:
             self._drop_waiting()
         if verdict.action == "pass":
             self._set_awake(False)
-            if verdict.reason in ("name", "awake", "all"):
+            if verdict.reason in ("name", "awake", "all", "held"):
                 self._took(text)
             self._dispatch(text, "voice", stamp)
         elif verdict.action == "wake":
@@ -1006,7 +1013,8 @@ class SpelunkingApp:
                 self.orb.pulse()
 
     def _on_level(self, db: float) -> None:
-        if self.orb is not None and self._voice_on:   # a last chunk can arrive after the microphone went off
+        # A last chunk can arrive after the microphone went off.
+        if self.orb is not None and (self._voice_on or self._holding):
             self.orb.set_level(db)
 
     def _watch_screen(self) -> None:
@@ -1205,6 +1213,7 @@ class SpelunkingApp:
         self._show_usage()
         self.manager.set_config(config)
         self.arbiter.set_hotkey(parse_combo(config.hotkey))
+        self.arbiter.set_talk_key(config.talk_key)
         self.arbiter.esc_window_s = config.esc_window_s
         self._voice_changed(self._voice_on)
         self._watch_screen()  # the motion setting applies at once; the orb itself at the next start
@@ -1218,17 +1227,11 @@ class SpelunkingApp:
             self._voice_changed(False)
             return
         try:
-            from .voice.mic import MicListener
-            from .voice.stt import WhisperCppTranscriber, find_model
-
-            if self._transcriber is None:
-                model = find_model(self.config.whisper_model)
-                if model is None:
-                    raise RuntimeError("no whisper.cpp model was found in ~/.whisper-models")
-                self._transcriber = WhisperCppTranscriber(model)
-            self._mic = MicListener(self._transcriber, on_heard=self.signals.heard.emit,
-                                    on_level=self.bridge.on_level, on_error=self.signals.mic_error.emit)
-            self._mic.start()
+            if self._mic is None:
+                self._mic = self._make_mic()
+            if not self._mic.running:
+                self._mic.start()
+            self._talk_opened = False   # switched on: it stays on after a hold ends
             self.bar.set_mic(True)
             self._voice_changed(True)
         except Exception as exc:
@@ -1237,6 +1240,55 @@ class SpelunkingApp:
             self._voice_changed(False)
             self.bar.set_notice(f"Voice is unavailable: {exc}.")
             self.log(f"microphone could not start: {type(exc).__name__}: {exc}")
+
+    def _make_mic(self):
+        from .voice.mic import MicListener
+        from .voice.stt import WhisperCppTranscriber, find_model
+
+        if self._transcriber is None:
+            model = find_model(self.config.whisper_model)
+            if model is None:
+                raise RuntimeError("no whisper.cpp model was found in ~/.whisper-models")
+            self._transcriber = WhisperCppTranscriber(model)
+        return MicListener(self._transcriber, on_heard=self.signals.heard.emit,
+                           on_level=self.bridge.on_level, on_error=self.signals.mic_error.emit)
+
+    def _talk(self, state: str) -> None:
+        """The talk key went down, came up, or turned out to be part of a shortcut."""
+        if state == "down":
+            if self._holding:
+                return
+            try:
+                if self._mic is None:
+                    self._mic = self._make_mic()
+                    self._talk_opened = True
+                if not self._mic.running:
+                    self._mic.start()
+            except Exception as exc:
+                self._mic = None
+                self.bar.set_notice(f"Voice is unavailable: {exc}.")
+                self.log(f"microphone could not start: {type(exc).__name__}: {exc}")
+                return
+            self._holding = True
+            self._mic.press()
+            if self.orb is not None:
+                self.orb.set_awake(True)
+            self._log_voice("voice: talk")
+            return
+        if not self._holding:
+            return
+        self._holding = False
+        mic = self._mic
+        if mic is not None:
+            mic.release() if state == "up" else mic.cancel()
+            if self._talk_opened:
+                # Opened for this hold only: close it, without waiting for the words.
+                self._mic, self._talk_opened = None, False
+                mic.stop(wait=False)
+        if self.orb is not None:
+            self.orb.set_awake(self._awake_until > self._clock())
+            if not self._voice_on:
+                self.orb.set_level(-120.0)
 
     def _stop_mic(self) -> None:
         mic, self._mic = self._mic, None

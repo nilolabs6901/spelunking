@@ -50,6 +50,8 @@ class Config:
     voice_quiet_on_calls: bool = True
     voice_quiet_when_playing: bool = False
     voice_note_seen: bool = False
+    # Hold this key, talk, let go: what was said goes to Spelunking without the name.
+    talk_key: str = "right_option"
 
     @property
     def model(self) -> str:
@@ -63,6 +65,7 @@ _CHOICES = {
     "screenshot_format": {"jpeg", "png"},
     "orb_motion": {"full", "calm", "still"},
     "voice_addressing": {"smart", "name", "all"},
+    "talk_key": {"right_option", "left_option", "right_command", "right_control", "off"},
 }
 _RANGES = {
     "idle_resume_s": (0.2, 30.0),

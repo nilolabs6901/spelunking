@@ -610,3 +610,12 @@ def test_settings_say_which_extra_spellings_will_not_count(app):
     assert dialog.spellings_problem.text() == "Left out: a, stop. A spelling follows the same rules as the name."
     dialog.spellings.setText("jervis, jarvi")
     assert dialog.spellings_problem.text() == ""
+
+
+def test_settings_offer_the_key_to_hold_to_talk(app):
+    from spelunking.ui.settings import SettingsDialog
+
+    dialog = SettingsDialog(Config())
+    assert dialog.talk_key.currentData() == "right_option"
+    dialog.talk_key.setCurrentIndex(dialog.talk_key.findData("off"))
+    assert dialog.result_config().talk_key == "off"

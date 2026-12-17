@@ -1700,3 +1700,75 @@ def test_with_the_orb_at_the_top_a_caption_shows_below_it(qt):
         assert app.overlay.caption_rect().top() >= app.orb.y() + app.orb.height() - 30
     finally:
         app.shutdown()
+
+
+# -- hold a key to talk ----------------------------------------------------------
+
+class FakeMic:
+    def __init__(self):
+        self.calls = []
+        self.running = False
+
+    def start(self):
+        self.running = True
+        self.calls.append("start")
+
+    def press(self):
+        self.calls.append("press")
+
+    def release(self):
+        self.calls.append("release")
+
+    def cancel(self):
+        self.calls.append("cancel")
+
+    def stop(self, wait=True):
+        self.running = False
+        self.calls.append("stop")
+
+
+def test_holding_the_talk_key_listens_even_with_the_microphone_off(qt):
+    app = make_app(picture=True)
+    try:
+        mic = FakeMic()
+        app._make_mic = lambda: mic
+        app.signals.talk.emit("down")
+        assert mic.calls == ["start", "press"] and app.orb._awake
+        app.signals.talk.emit("up")
+        assert mic.calls == ["start", "press", "release", "stop"] and not app.orb._awake
+        assert app._mic is None
+    finally:
+        app.shutdown()
+
+
+def test_with_the_microphone_on_a_hold_leaves_it_on(qt):
+    app = make_app()
+    try:
+        mic = FakeMic()
+        app._make_mic = lambda: mic
+        app._set_mic(True)
+        app.signals.talk.emit("down")
+        app.signals.talk.emit("cancel")
+        assert mic.calls == ["start", "press", "cancel"] and app._mic is mic
+    finally:
+        app.shutdown()
+
+
+def test_what_was_said_while_holding_goes_through_without_the_name(qt):
+    app = voice_app()
+    try:
+        app.signals.heard.emit(Heard("open the report", app._clock() - 2.0, app._clock(), held=True))
+        assert pump(lambda: sent(app) == ["open the report"])
+        assert "voice: pass held" in voice_lines()
+    finally:
+        app.shutdown()
+
+
+def test_the_talk_key_follows_the_setting(qt):
+    app = make_app(config=Config(settle_scale=0.0, talk_key="off"))
+    try:
+        assert app.arbiter._talk_key is None
+        app.apply_config(Config(settle_scale=0.0, talk_key="right_command"))
+        assert app.arbiter._talk_key == "right_command"
+    finally:
+        app.shutdown()

@@ -34,7 +34,10 @@ stay at the Mac while it works.
    "yes" approves nothing. While another app has the microphone, only the name, stop and
    no count. The name on its own opens eight seconds for the next phrase, and a question
    that appears closes them. Speech that is dropped is not shown, not logged and not sent
-   anywhere.
+   anywhere. Holding the talk key (right Option unless you change it) turns the microphone
+   on for as long as it is held, even when it is switched off, and what is said then is
+   acted on without the name. The keyboard watcher sees that key go down and up. It still
+   only listens, and it never sees what the key types.
 
 ## What the design does not cover
 

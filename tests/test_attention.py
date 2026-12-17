@@ -120,3 +120,12 @@ def test_what_is_asked_keeps_its_words_even_when_they_are_the_name_or_a_greeting
 def test_a_sentence_that_only_begins_with_no_does_not_turn_a_question_down():
     for overheard in ("No way, that is amazing.", "No, send it to Marcus instead.", "Nobody told me about lunch."):
         assert said(overheard, question=True) == ("drop", "", "question")
+
+
+def test_what_is_said_while_the_talk_key_is_held_needs_no_name():
+    holding = dataclasses.replace(IDLE, held=True)
+    assert decide("Open Safari.", holding, "spelunking") == Verdict("pass", "Open Safari.", "held")
+    asking = dataclasses.replace(holding, question=True)
+    assert decide("Yes.", asking, "spelunking") == Verdict("pass", "Yes.", "held")
+    working = dataclasses.replace(holding, task_running=True)
+    assert decide("Stop.", working, "spelunking") == Verdict("pass", "Stop.", "stop")

@@ -229,3 +229,62 @@ def test_mouse_use_while_spelunking_is_idle_is_not_timed():
     arb.feed(move(40, 0, 1.0))
     arb.feed(RawEvent("mouse_down", False, 2.0))
     assert arb.last_pointer_touch is None
+
+
+# -- hold a key to talk ----------------------------------------------------------
+
+def held(name, down, t=0.0, synthetic=False):
+    return RawEvent("modifier", synthetic, t, key=name, down=down)
+
+
+def talking(acting=False, key="right_option"):
+    spy, said = Spy(), []
+    arb = spy.make(acting=acting, on_talk=said.append)
+    arb.set_talk_key(key)
+    return spy, arb, said
+
+
+def test_holding_the_talk_key_starts_and_letting_go_ends_a_hold():
+    spy, arb, said = talking()
+    arb.feed(held("right_option", True, 1.0))
+    arb.feed(held("right_option", False, 2.0))
+    assert said == ["down", "up"]
+
+
+def test_another_key_while_holding_is_a_shortcut_not_talk():
+    spy, arb, said = talking()
+    arb.feed(held("right_option", True, 1.0))
+    arb.feed(key("e", 1.2, mods=("alt",)))
+    arb.feed(held("right_option", False, 1.4))
+    assert said == ["down", "cancel"]
+
+
+def test_other_modifiers_its_own_events_and_a_switched_off_key_do_nothing():
+    spy, arb, said = talking()
+    arb.feed(held("left_option", True))
+    arb.feed(held("right_option", True, synthetic=True))
+    assert said == []
+    spy, arb, said = talking(key="off")
+    arb.feed(held("right_option", True))
+    assert said == []
+
+
+def test_the_talk_key_is_not_the_user_taking_over_a_task():
+    spy, arb, said = talking(acting=True)
+    arb.feed(held("right_option", True, 1.0))
+    arb.feed(held("right_option", False, 2.0))
+    assert said == ["down", "up"] and spy.activity == 0
+
+
+def test_the_right_hand_modifiers_are_told_apart_from_the_left():
+    from spelunking.arbiter import modifier_event
+
+    down = modifier_event(61, 0x80000 | 0x40, False, 1.0)          # right option pressed
+    assert (down.kind, down.key, down.down) == ("modifier", "right_option", True)
+    up = modifier_event(61, 0x100, False, 2.0)                     # let go
+    assert (up.key, up.down) == ("right_option", False)
+    assert modifier_event(58, 0x80000 | 0x20, False, 1.0).key == "left_option"
+    assert modifier_event(54, 0x100000 | 0x10, False, 1.0).key == "right_command"
+    assert modifier_event(62, 0x40000 | 0x2000, False, 1.0).key == "right_control"
+    assert modifier_event(56, 0x20000, False, 1.0) is None          # shift is not a talk key
+    assert modifier_event(61, 0x40, True, 1.0).synthetic is True

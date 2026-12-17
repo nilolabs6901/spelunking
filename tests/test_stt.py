@@ -111,3 +111,43 @@ def test_when_a_phrase_was_spoken_is_read_before_the_slow_part():
     for i in range(0, len(audio), 480):
         mic.feed(audio[i:i + 480])
     assert [h.ended for h in heard] == [100.0]
+
+
+def chunks(mic, audio):
+    for i in range(0, len(audio), 480):
+        mic.feed(audio[i:i + 480])
+
+
+def test_everything_said_while_the_key_is_held_is_one_phrase_even_with_pauses():
+    heard, clock = [], FakeClock()
+    transcriber = FakeTranscriber("open safari and then scroll")
+    mic = MicListener(transcriber, on_heard=heard.append, clock=clock)
+    mic.press()
+    chunks(mic, np.concatenate([tone(0.6), silence(1.5), tone(0.6)]))   # a pause that would end a phrase
+    assert heard == []
+    clock.t += 3.0
+    mic.release()
+    assert [(h.text, h.held) for h in heard] == [("open safari and then scroll", True)]
+    assert len(transcriber.calls) == 1 and heard[0].ended == 103.0
+
+
+def test_a_tap_of_the_key_or_a_cancelled_hold_sends_nothing():
+    heard = []
+    mic = MicListener(FakeTranscriber(), on_heard=heard.append, clock=FakeClock())
+    mic.press()
+    chunks(mic, tone(0.1))
+    mic.release()
+    mic.press()
+    chunks(mic, tone(1.0))
+    mic.cancel()
+    assert heard == []
+
+
+def test_after_a_hold_the_microphone_listens_as_before():
+    heard = []
+    mic = MicListener(FakeTranscriber(), on_heard=heard.append, clock=FakeClock())
+    mic.press()
+    chunks(mic, tone(0.8))
+    mic.release()
+    chunks(mic, np.concatenate([silence(0.5), tone(0.8), silence(1.0)]))
+    assert [h.held for h in heard] == [True, False]

@@ -457,7 +457,7 @@ def test_unknown_keycode_still_counts_as_a_key():
     assert ev.kind == "key_down" and ev.key is None
 
 
-def test_event_mask_listens_for_keys_mouse_and_scroll_only():
+def test_event_mask_listens_for_keys_modifiers_mouse_and_scroll_only():
     from spelunking.mac.tap import EVENT_MASK
 
     def bit(t):
@@ -468,7 +468,9 @@ def test_event_mask_listens_for_keys_mouse_and_scroll_only():
         Quartz.kCGEventRightMouseDown, Quartz.kCGEventOtherMouseDown, Quartz.kCGEventLeftMouseDragged,
         Quartz.kCGEventScrollWheel,
     ))
-    assert not bit(Quartz.kCGEventKeyUp) and not bit(Quartz.kCGEventFlagsChanged)
+    # Modifiers alone are heard only so that one can be held to talk. Key-up still is not.
+    assert bit(Quartz.kCGEventFlagsChanged)
+    assert not bit(Quartz.kCGEventKeyUp)
 
 
 def test_tap_does_not_start_or_prompt_without_permission(monkeypatch):
@@ -794,3 +796,17 @@ def test_the_tap_says_whether_it_is_still_watching(monkeypatch):
     assert tap.watching() is True and state["switched_on"] == 1
     state["enabled"], state["comes_back"] = False, False
     assert tap.watching() is False
+
+
+def test_a_modifier_held_on_its_own_reaches_the_arbiter():
+    import Quartz
+
+    from spelunking.mac.input import MAGIC
+    from spelunking.mac.tap import EVENT_MASK, raw_event
+
+    assert EVENT_MASK & Quartz.CGEventMaskBit(Quartz.kCGEventFlagsChanged)
+    down = raw_event(Quartz.kCGEventFlagsChanged, 61, Quartz.kCGEventFlagMaskAlternate | 0x40, 0, 0, 0, 0, 1.0)
+    assert (down.kind, down.key, down.down) == ("modifier", "right_option", True)
+    up = raw_event(Quartz.kCGEventFlagsChanged, 61, 0x100, 0, 0, 0, 0, 2.0)
+    assert (up.key, up.down) == ("right_option", False)
+    assert raw_event(Quartz.kCGEventFlagsChanged, 61, 0x40, MAGIC, 0, 0, 0, 1.0).synthetic is True

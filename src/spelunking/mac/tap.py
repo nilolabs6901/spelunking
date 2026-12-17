@@ -12,7 +12,7 @@ from typing import Callable
 
 import Quartz
 
-from ..arbiter import InputArbiter, RawEvent
+from ..arbiter import InputArbiter, RawEvent, modifier_event
 from ..keys import key_for_keycode
 from . import perms
 from .input import MAGIC
@@ -29,9 +29,10 @@ _KINDS = {
     Quartz.kCGEventScrollWheel: "scroll",
 }
 
-# Modifier keys pressed on their own are left out on purpose: they are not
-# worth pausing for, and Spelunking's own shortcuts produce them too.
-EVENT_MASK = 0
+# Modifier keys pressed on their own never count as the user taking over: they
+# are not worth pausing for, and Spelunking's own shortcuts produce them too. They
+# are watched only so that one of them can be held to talk (arbiter.modifier_event).
+EVENT_MASK = Quartz.CGEventMaskBit(Quartz.kCGEventFlagsChanged)
 for _kind in _KINDS:
     EVENT_MASK |= Quartz.CGEventMaskBit(_kind)
 
@@ -48,10 +49,12 @@ _DISABLED = (Quartz.kCGEventTapDisabledByTimeout, Quartz.kCGEventTapDisabledByUs
 def raw_event(kind: int, keycode: int, flags: int, user_data: int, autorepeat: int,
               dx: float, dy: float, t: float) -> RawEvent | None:
     """Translate the fields of a Quartz event. None for types Spelunking ignores."""
+    synthetic = user_data == MAGIC
+    if kind == Quartz.kCGEventFlagsChanged:
+        return modifier_event(int(keycode), int(flags), synthetic, t)
     name = _KINDS.get(kind)
     if name is None:
         return None
-    synthetic = user_data == MAGIC
     if name == "key_down":
         mods = frozenset(mod for mod, mask in _MODS if flags & mask)
         return RawEvent(name, synthetic, t, key=key_for_keycode(int(keycode)), mods=mods,
