@@ -37,7 +37,9 @@ stay at the Mac while it works.
    anywhere. Holding the talk key (right Option unless you change it) turns the microphone
    on for as long as it is held, even when it is switched off, and what is said then is
    acted on without the name. The keyboard watcher sees that key go down and up. It still
-   only listens, and it never sees what the key types.
+   only listens, and it never sees what the key types. For 20 seconds after a command is
+   taken (Keep listening in Settings; 0 switches it off), the next command needs no name
+   either, and those seconds wait while a task runs. A yes still needs the name.
 
 ## What the design does not cover
 

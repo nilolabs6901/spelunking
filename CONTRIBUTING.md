@@ -121,6 +121,11 @@ They put a dialog on someone's screen or move their machine:
   exactly that audio, and the times are read when the key moves. A held phrase passes as
   the name does (`Scene.held`), a stop is still a stop, and a microphone opened only for
   the hold is closed when it ends.
+- **The conversation window comes after the question and the call checks.** In
+  `decide`, `Scene.following` is weighed after a waiting question (a yes still takes the
+  name) and after the check for other apps on the microphone. `_follow_until` is infinite
+  while a task runs and gets its seconds when the task ends. Everything that changes the
+  orb's listening look goes through `_update_listening_look`.
 - **A stop or a no is never the name.** `decide` weighs a stop phrase and a plain no
   before it looks for the name, and `reserved_name` keeps Settings from accepting a name
   or a spelling within a letter of one. Both halves are needed: the match is loose.

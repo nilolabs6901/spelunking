@@ -619,3 +619,12 @@ def test_settings_offer_the_key_to_hold_to_talk(app):
     assert dialog.talk_key.currentData() == "right_option"
     dialog.talk_key.setCurrentIndex(dialog.talk_key.findData("off"))
     assert dialog.result_config().talk_key == "off"
+
+
+def test_settings_offer_how_long_to_keep_listening(app):
+    from spelunking.ui.settings import SettingsDialog
+
+    dialog = SettingsDialog(Config())
+    assert dialog.keep_listening.currentData() == 20
+    dialog.keep_listening.setCurrentIndex(dialog.keep_listening.findData(60))
+    assert dialog.result_config().keep_listening_s == 60

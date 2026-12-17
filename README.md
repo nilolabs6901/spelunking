@@ -220,6 +220,15 @@ press another key while holding, it was a shortcut (option+e and the like) and n
 sent. The key can be changed or switched off under "Hold to talk" in Settings. The orb
 brightens while you hold. A tap shorter than a quarter of a second sends nothing.
 
+**Keep listening.** After it takes a command, the next one needs no name for 20 seconds,
+so you can go back and forth without saying the name each time. The seconds stop while it
+works and start again when it is done, and the orb stays bright while they last. Each
+command it takes starts them over. "That's all" (or "thanks" with the name) ends them, and
+so do Stop, Esc twice and switching the microphone off. A yes still takes the name or the
+talk key, so an overheard yes approves nothing. Anything else said near the Mac in those
+seconds is taken as a command, whoever says it. Choose 10, 20 or 60 seconds, or Off, under
+"Keep listening" in Settings.
+
 Settings has "Answer to", with three choices. Name only is the default.
 
 | Choice | What is acted on |

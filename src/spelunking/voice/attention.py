@@ -44,11 +44,12 @@ class Scene:
     others_playing: bool            # this Mac was playing sound while the phrase was spoken
     judge_start_age: float | None   # seconds since the judge started a task that has not clicked or typed yet
     held: bool = False              # said while the talk key was held
+    following: bool = False         # begun while the conversation window was open
 
 
 @dataclass(frozen=True)
 class Verdict:
-    action: str        # "pass", "wake", "stop", "judge" or "drop"
+    action: str        # "pass", "wake", "stop", "judge", "close" or "drop"
     text: str = ""     # what goes on, with the name taken off
     reason: str = ""   # a code for the log; never the words
 
@@ -152,6 +153,15 @@ def match_name(text: str, name: str, spellings: Iterable[str] = ()) -> tuple[boo
     return False, ""
 
 
+# Said to end a conversation window. Never sent on: they would start a task.
+_CLOSING = frozenset({"thats all", "thats it", "thanks", "thank you", "thanks thats all", "were done",
+                      "done for now", "thats all for now", "all done"})
+
+
+def _closes(text: str) -> bool:
+    return normalize(text).replace("'", "") in _CLOSING
+
+
 def decide(text: str, scene: Scene, name: str, spellings: Iterable[str] = ()) -> Verdict:
     """What happens to one heard phrase."""
     said = clean_transcript(text)
@@ -166,6 +176,8 @@ def decide(text: str, scene: Scene, name: str, spellings: Iterable[str] = ()) ->
         # as the name does, a yes to a question included. A stop is still a stop.
         return Verdict("pass", said, "held")
     addressed, rest = (False, "") if stop or no else match_name(said, name, spellings)
+    if (addressed and rest and _closes(rest)) or (scene.following and _closes(said)):
+        return Verdict("close", reason="close")
     if addressed:
         return Verdict("pass", rest, "name") if rest else Verdict("wake", reason="name")
     if scene.awake:
@@ -186,6 +198,10 @@ def decide(text: str, scene: Scene, name: str, spellings: Iterable[str] = ()) ->
         return Verdict("drop", reason="call")
     if scene.others_playing:
         return Verdict("drop", reason="playing")
+    if scene.following:
+        # Just after a command was taken, the next one needs no name. This comes after
+        # the question, so a yes still takes the name, and after the call check.
+        return Verdict("pass", said, "follow")
     if scene.mode != "smart":
         return Verdict("drop", reason="name_only")
     return Verdict("judge", said)

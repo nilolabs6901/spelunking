@@ -129,3 +129,32 @@ def test_what_is_said_while_the_talk_key_is_held_needs_no_name():
     assert decide("Yes.", asking, "spelunking") == Verdict("pass", "Yes.", "held")
     working = dataclasses.replace(holding, task_running=True)
     assert decide("Stop.", working, "spelunking") == Verdict("pass", "Stop.", "stop")
+
+
+# -- the conversation window --------------------------------------------------
+
+FOLLOWING = dataclasses.replace(IDLE, following=True)
+
+
+def test_in_the_window_a_command_needs_no_name():
+    assert decide("Now open Safari.", FOLLOWING, "bill") == Verdict("pass", "Now open Safari.", "follow")
+
+
+def test_in_the_window_an_overheard_yes_still_approves_nothing():
+    asking = dataclasses.replace(FOLLOWING, question=True)
+    assert decide("Yes.", asking, "bill") == Verdict("drop", reason="question")
+    assert decide("No.", asking, "bill") == Verdict("pass", "No.", "no")
+
+
+def test_in_the_window_speech_during_a_call_is_still_dropped():
+    assert decide("Open Safari.", dataclasses.replace(FOLLOWING, others_on_mic=True), "bill").reason == "call"
+
+
+def test_thats_all_closes_the_window_and_so_does_thanks_with_the_name():
+    for said in ("That's all.", "That's it.", "We're done.", "All done."):
+        assert decide(said, FOLLOWING, "bill") == Verdict("close", reason="close"), said
+    for said in ("Thanks, Bill.", "Thank you, Bill.", "Bill, that's all."):
+        assert decide(said, IDLE, "bill") == Verdict("close", reason="close"), said
+    # A bare thanks is what the speech model hears in silence, so it is thrown away, not obeyed.
+    assert decide("Thanks.", FOLLOWING, "bill") == Verdict("drop", reason="empty")
+    assert decide("That's all.", IDLE, "bill") == Verdict("drop", reason="name_only")   # nothing to close

@@ -76,6 +76,10 @@ class SettingsDialog(QDialog):
         for key, name in ANSWER_TO:
             self.answer_to.addItem(name, key)
         self.answer_to.setCurrentIndex(max(0, self.answer_to.findData(config.voice_addressing)))
+        self.keep_listening = QComboBox()
+        for seconds, label in ((0, "Off"), (10, "10 seconds"), (20, "20 seconds"), (60, "60 seconds")):
+            self.keep_listening.addItem(label, seconds)
+        self.keep_listening.setCurrentIndex(max(0, self.keep_listening.findData(config.keep_listening_s)))
         self.talk_key = QComboBox()
         for key, name in (("right_option", "Right Option"), ("left_option", "Left Option"),
                           ("right_command", "Right Command"), ("right_control", "Right Control"),
@@ -124,6 +128,9 @@ class SettingsDialog(QDialog):
         form.addRow("", self.spellings_problem)
         form.addRow("", _hint("Other ways the speech model writes the name, separated by commas."))
         form.addRow("", self.quiet_on_calls)
+        form.addRow("Keep listening", self.keep_listening)
+        form.addRow("", _hint("After a command, the next one needs no name for this long. "
+                              "Anything said near the Mac then counts. \"That's all\" ends it."))
         form.addRow("Hold to talk", self.talk_key)
         form.addRow("", _hint("Hold the key, talk, let go. It listens even with the microphone off, "
                               "and needs no name."))
@@ -181,6 +188,7 @@ class SettingsDialog(QDialog):
             orb_motion=self.motion.currentData(),
             voice_addressing=self.answer_to.currentData(),
             talk_key=self.talk_key.currentData(),
+            keep_listening_s=self.keep_listening.currentData(),
             voice_name=name,
             voice_name_spellings=self.spellings.text().strip(),
             voice_quiet_on_calls=self.quiet_on_calls.isChecked(),

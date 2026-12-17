@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import math
 import os
 import queue
 import re
@@ -355,6 +356,7 @@ class SpelunkingApp:
         self.judge: Judge | None = None
         self.watch: MicWatch | None = None
         self._awake_until = 0.0
+        self._follow_until = 0.0   # the conversation window: open while a phrase starts before this
         self._awake_timer: QTimer | None = None
         self._last_instruction: tuple[str, float] | None = None   # kept in memory only, never written down
         self._judge_started: float | None = None   # when a task began on the judge's say-so, until it acts
@@ -744,6 +746,7 @@ class SpelunkingApp:
 
     def stop(self) -> None:
         """Stop the task now. Reached from the Stop button and from Esc twice."""
+        self._close_follow()
         self.manager.kill()
         self.overlay.clear_annotations()
         self._run(self.manager.stop())
@@ -785,6 +788,8 @@ class SpelunkingApp:
             others_playing=playing,
             judge_start_age=None if started is None else self._clock() - started,
             held=heard is not None and heard.held,
+            following=(config.keep_listening_s > 0 and heard is not None
+                       and heard.started < self._follow_until),
         )
 
     def _hear(self, heard: Heard) -> None:
@@ -823,13 +828,37 @@ class SpelunkingApp:
             self._drop_waiting()
         if verdict.action == "pass":
             self._set_awake(False)
-            if verdict.reason in ("name", "awake", "all", "held"):
+            if verdict.reason in ("name", "awake", "all", "held", "follow"):
                 self._took(text)
+            if verdict.reason in ("name", "awake", "held", "follow"):
+                self._open_follow()
             self._dispatch(text, "voice", stamp)
+        elif verdict.action == "close":
+            self._close_follow()
         elif verdict.action == "wake":
             self._set_awake(True, self._clock() if ended is None else ended)
         elif verdict.action == "stop":
             self.stop()
+
+    # -- the conversation window ----------------------------------------------------
+
+    def _open_follow(self) -> None:
+        """A command was taken: for a while the next one needs no name."""
+        seconds = self.config.keep_listening_s
+        if seconds > 0:
+            self._follow_until = math.inf if self.shown_state in TASK_STATES else self._clock() + seconds
+        self._update_listening_look()
+
+    def _close_follow(self) -> None:
+        self._follow_until = 0.0
+        self._update_listening_look()
+
+    def _update_listening_look(self) -> None:
+        """The orb looks awake while the name's seconds, the conversation window or a hold is open."""
+        if self.orb is None:
+            return
+        now = self._clock()
+        self.orb.set_awake(self._awake_until > now or self._follow_until > now or self._holding)
 
     def _drop_waiting(self) -> None:
         """A stop or a no also ends whatever was said before it and is still with the judge."""
@@ -852,8 +881,7 @@ class SpelunkingApp:
         counts however long the speech model takes over it.
         """
         self._awake_until = since + AWAKE_S if on else 0.0
-        if self.orb is not None:
-            self.orb.set_awake(on)
+        self._update_listening_look()
         if on and self._awake_timer is None:
             # Phrase times decide what is in time. The timer only puts the orb's look back.
             self._awake_timer = QTimer()
@@ -865,8 +893,7 @@ class SpelunkingApp:
             self._awake_timer.stop()
 
     def _awake_look_off(self) -> None:
-        if self.orb is not None:
-            self.orb.set_awake(False)
+        self._update_listening_look()
 
     def _ask_judge(self, text: str, task_running: bool, stamp: int) -> None:
         """Nobody said the name and no rule settles it: ask the judge, and do not wait long."""
@@ -930,6 +957,7 @@ class SpelunkingApp:
             self._stop_watch()
         if not self._voice_on:
             self._set_awake(False)
+            self._close_follow()
             if self.orb is not None:
                 self.orb.set_level(-120.0)   # the last level it was told would keep the rings going
         self._show_mic_holder()
@@ -1089,6 +1117,13 @@ class SpelunkingApp:
         self._watch_tap()
         self._watch_pointer()
         shown = display_state(self._brain_state, self.manager.paused, self.manager.confirming)
+        if self._follow_until > 0:
+            # The window waits while a task runs, and counts its seconds from when it ends.
+            if shown in TASK_STATES:
+                self._follow_until = math.inf
+            elif self._follow_until == math.inf:
+                self._follow_until = self._clock() + self.config.keep_listening_s
+            self._update_listening_look()
         if shown != self.shown_state:
             in_task = TASK_STATES + ("confirm",)
             if self.shown_state in in_task and shown not in in_task:
@@ -1271,8 +1306,7 @@ class SpelunkingApp:
                 return
             self._holding = True
             self._mic.press()
-            if self.orb is not None:
-                self.orb.set_awake(True)
+            self._update_listening_look()
             self._log_voice("voice: talk")
             return
         if not self._holding:
@@ -1285,10 +1319,9 @@ class SpelunkingApp:
                 # Opened for this hold only: close it, without waiting for the words.
                 self._mic, self._talk_opened = None, False
                 mic.stop(wait=False)
-        if self.orb is not None:
-            self.orb.set_awake(self._awake_until > self._clock())
-            if not self._voice_on:
-                self.orb.set_level(-120.0)
+        self._update_listening_look()
+        if self.orb is not None and not self._voice_on:
+            self.orb.set_level(-120.0)
 
     def _stop_mic(self) -> None:
         mic, self._mic = self._mic, None

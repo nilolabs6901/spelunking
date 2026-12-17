@@ -52,6 +52,9 @@ class Config:
     voice_note_seen: bool = False
     # Hold this key, talk, let go: what was said goes to Spelunking without the name.
     talk_key: str = "right_option"
+    # After a command is taken, the next one needs no name for this many seconds of quiet.
+    # 0 switches it off. The seconds do not run down while a task runs.
+    keep_listening_s: int = 20
 
     @property
     def model(self) -> str:
@@ -65,6 +68,7 @@ _CHOICES = {
     "screenshot_format": {"jpeg", "png"},
     "orb_motion": {"full", "calm", "still"},
     "voice_addressing": {"smart", "name", "all"},
+    "keep_listening_s": {0, 10, 20, 60},
     "talk_key": {"right_option", "left_option", "right_command", "right_control", "off"},
 }
 _RANGES = {

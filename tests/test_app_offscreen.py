@@ -981,7 +981,7 @@ def test_without_its_name_nothing_is_sent_and_with_it_the_rest_is(qt):
 
 
 def test_the_name_alone_opens_eight_seconds_for_the_next_phrase(qt):       # Review Focus 1
-    app = voice_app()
+    app = voice_app(keep_listening_s=0)   # the name's seconds; the conversation window has its own tests
     try:
         hear(app, "Hey, Spelunking.", 100.0, 101.0)
         hear(app, "open the report", 103.0, 104.0)
@@ -1276,7 +1276,7 @@ def test_a_pause_mark_shows_while_another_app_has_the_microphone(qt):
 
 
 def test_the_orb_wakes_for_its_name_and_flares_when_it_takes_speech(qt):
-    app = voice_app(picture=True)
+    app = voice_app(picture=True, keep_listening_s=0)   # this is about the name, not the window
     try:
         hear(app, "Spelunking")
         assert pump(lambda: app.orb._awake)
@@ -1331,7 +1331,7 @@ def voice_lines():
 
 
 def test_the_log_counts_a_run_of_the_same_voice_line_instead_of_repeating_it(qt):
-    app = voice_app()
+    app = voice_app(keep_listening_s=0)
     try:
         app._clock = clock = FakeClock()
         for _ in range(5):
@@ -1403,7 +1403,7 @@ def test_the_eight_seconds_run_from_the_end_of_the_name_to_the_start_of_the_next
 
 
 def test_the_eight_seconds_are_for_one_phrase(qt):
-    app = voice_app()
+    app = voice_app(keep_listening_s=0)   # the name's seconds; the conversation window has its own tests
     try:
         hear(app, "Spelunking.")
         hear(app, "open the report")
@@ -1770,5 +1770,111 @@ def test_the_talk_key_follows_the_setting(qt):
         assert app.arbiter._talk_key is None
         app.apply_config(Config(settle_scale=0.0, talk_key="right_command"))
         assert app.arbiter._talk_key == "right_command"
+    finally:
+        app.shutdown()
+
+
+# -- the conversation window -----------------------------------------------------
+
+def test_after_a_command_the_next_one_needs_no_name(qt):
+    app = voice_app(picture=True)
+    try:
+        app._clock = clock = FakeClock()
+        hear(app, "Spelunking, open the report")
+        assert pump(lambda: sent(app) == ["open the report"])
+        assert pump(lambda: app.shown_state not in ("starting", "thinking", "acting"))
+        app._refresh_state()
+        assert app.orb._awake                              # the orb shows it is still listening
+        clock.t += 15
+        hear(app, "scroll down")
+        assert pump(lambda: sent(app) == ["open the report", "scroll down"])
+        assert "voice: pass follow" in voice_lines()
+    finally:
+        app.shutdown()
+
+
+def test_the_window_closes_after_its_seconds_of_quiet(qt):
+    app = voice_app(picture=True)
+    try:
+        app._clock = clock = FakeClock()
+        hear(app, "Spelunking, open the report")
+        assert pump(lambda: sent(app) == ["open the report"])
+        assert pump(lambda: app.shown_state not in ("starting", "thinking", "acting"))
+        app._refresh_state()
+        clock.t += 21
+        app._refresh_state()
+        assert not app.orb._awake
+        hear(app, "scroll down")
+        quiet(app)
+        assert sent(app) == ["open the report"]
+    finally:
+        app.shutdown()
+
+
+def test_the_window_waits_while_a_task_runs(qt):
+    app = voice_app(script={"open the report": [("wait", {"seconds": 8})]}, sleep=asyncio.sleep)
+    try:
+        app._clock = clock = FakeClock()
+        hear(app, "Spelunking, open the report")
+        assert pump(lambda: app.shown_state == "acting")
+        clock.t += 60                                      # a long task: the window does not run down
+        app._refresh_state()
+        hear(app, "stop")
+        assert pump(lambda: app.shown_state == "stopped")
+        app._refresh_state()
+        clock.t += 5
+        hear(app, "close the report")
+        assert pump(lambda: "close the report" in sent(app))
+    finally:
+        app.stop()
+        app.shutdown()
+
+
+def test_thats_all_closes_the_window(qt):
+    app = voice_app()
+    try:
+        app._clock = clock = FakeClock()
+        hear(app, "Spelunking, open the report")
+        assert pump(lambda: sent(app) == ["open the report"])
+        assert pump(lambda: app.shown_state not in ("starting", "thinking", "acting"))
+        app._refresh_state()
+        hear(app, "That's all.")
+        clock.t += 2
+        hear(app, "scroll down")
+        quiet(app)
+        assert sent(app) == ["open the report"]
+        assert "voice: close close" in voice_lines()
+    finally:
+        app.shutdown()
+
+
+def test_with_keep_listening_off_every_command_takes_the_name(qt):
+    app = voice_app(keep_listening_s=0)
+    try:
+        app._clock = clock = FakeClock()
+        hear(app, "Spelunking, open the report")
+        assert pump(lambda: sent(app) == ["open the report"])
+        assert pump(lambda: app.shown_state not in ("starting", "thinking", "acting"))
+        app._refresh_state()
+        clock.t += 2
+        hear(app, "scroll down")
+        quiet(app)
+        assert sent(app) == ["open the report"]
+    finally:
+        app.shutdown()
+
+
+def test_the_names_seconds_ending_do_not_hide_an_open_window(qt):
+    app = voice_app(picture=True)
+    try:
+        app._clock = clock = FakeClock()
+        hear(app, "Spelunking, open the report")
+        assert pump(lambda: sent(app) == ["open the report"])
+        assert pump(lambda: app.shown_state not in ("starting", "thinking", "acting"))
+        app._refresh_state()
+        app._awake_look_off()                    # the timer for the name's eight seconds fires
+        assert app.orb._awake
+        app._voice_changed(False)                # switching the microphone off ends the window
+        assert not app.orb._awake and app._follow_until == 0.0
     finally:
         app.shutdown()
