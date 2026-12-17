@@ -1878,3 +1878,73 @@ def test_the_names_seconds_ending_do_not_hide_an_open_window(qt):
         assert not app.orb._awake and app._follow_until == 0.0
     finally:
         app.shutdown()
+
+
+# -- what changes while the judge is still thinking --
+
+def held_at_the_judge(app, hold):
+    app.judge = FakeJudge(True, hold)
+    hear(app, "open the report")
+    assert pump(lambda: len(app.judge.asked) == 1)
+
+
+def test_switching_the_microphone_off_drops_what_is_still_with_the_judge(qt):
+    hold = threading.Event()
+    app = voice_app("smart")
+    try:
+        held_at_the_judge(app, hold)
+        app._set_mic(False)
+        hold.set()
+        quiet(app)
+        assert sent(app) == []
+    finally:
+        hold.set()
+        app.shutdown()
+
+
+def test_a_phrase_written_down_after_the_microphone_went_off_needs_the_name(qt):
+    # The speech model is slow: the words can arrive after the switch.
+    app = voice_app("smart")
+    try:
+        app.judge = FakeJudge(True)
+        before = app._clock()
+        app._set_mic(False)
+        hear(app, "open the report", before - 1.0, before)
+        quiet(app)
+        assert sent(app) == [] and app.judge.asked == []
+        hear(app, "Spelunking, open mail", before - 1.0, before)
+        assert pump(lambda: sent(app) == ["open mail"])
+    finally:
+        app.shutdown()
+
+
+@pytest.mark.parametrize("busy, settings", [((True, False), {}),
+                                            ((False, True), {"voice_quiet_when_playing": True})])
+def test_a_call_or_sound_that_starts_while_the_judge_thinks_wins(qt, busy, settings):
+    hold = threading.Event()
+    app = voice_app("smart", **settings)
+    try:
+        app.watch = FakeWatch(busy=(False, False))
+        held_at_the_judge(app, hold)
+        app.watch.busy = busy
+        hold.set()
+        quiet(app)
+        assert sent(app) == []
+    finally:
+        hold.set()
+        app.shutdown()
+
+
+def test_the_second_look_asks_about_the_time_up_to_now(qt):
+    hold, asked = threading.Event(), []
+    app = voice_app("smart")
+    try:
+        app.watch = FakeWatch(busy=(False, False))
+        app.watch.busy_between = lambda started, ended: asked.append((started, ended)) or (False, False)
+        held_at_the_judge(app, hold)
+        hold.set()
+        assert pump(lambda: sent(app) == ["open the report"])
+        assert len(asked) == 2 and asked[1][0] == asked[0][0] and asked[1][1] > asked[0][1]
+    finally:
+        hold.set()
+        app.shutdown()

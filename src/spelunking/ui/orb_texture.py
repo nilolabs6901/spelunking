@@ -18,6 +18,7 @@ from .orb_render import MARGIN, _tile, smoothstep
 PREPARED = 512
 MIN_SIDE = 128
 MAX_SIDE = 4096
+WORK_SIDE = 2 * PREPARED   # plenty for an orb this size; a larger picture is made smaller first
 _MARK = "#FF3B81"
 
 
@@ -89,7 +90,10 @@ def load_texture(path: Path) -> tuple[np.ndarray | None, str]:
                 return None, f"it is smaller than {MIN_SIDE} px"
             if not _has_transparency(picture):
                 return None, "it has no transparency"
-            rgba = np.asarray(picture.convert("RGBA"), dtype=np.float32) / 255.0
+            picture = picture.convert("RGBA")
+            if width > WORK_SIDE:
+                picture = picture.resize((WORK_SIDE, WORK_SIDE), Image.LANCZOS)
+            rgba = np.asarray(picture, dtype=np.float32) / 255.0
     except Exception:
         # A damaged file fails in more ways than one library documents: a broken
         # chunk is a SyntaxError, an odd format a NotImplementedError. None of

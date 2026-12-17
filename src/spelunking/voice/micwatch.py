@@ -90,14 +90,15 @@ class MicWatch:
     def start(self) -> None:
         if self._thread is not None:
             return
-        self._stop.clear()
-        self._thread = threading.Thread(target=self._run, name="spelunking-micwatch", daemon=True)
+        # Its own event: a thread that outlived the last stop must still see that stop.
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, args=(self._stop,), name="spelunking-micwatch", daemon=True)
         self._thread.start()
 
-    def _run(self) -> None:
-        while not self._stop.is_set():
+    def _run(self, stop: threading.Event) -> None:
+        while not stop.is_set():
             self.sample()
-            self._stop.wait(self.period_s)
+            stop.wait(self.period_s)
 
     def stop(self) -> None:
         thread, self._thread = self._thread, None

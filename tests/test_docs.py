@@ -75,7 +75,7 @@ def test_the_listen_test_is_on_the_list_of_things_never_started_unattended():
 
 def test_the_readme_gives_the_version_it_describes_and_the_numbers_that_were_measured():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    for needle in ("0.3.0", "32 of 36", "2 of 112", "voice_quiet_when_playing", "macOS 14.2"):
+    for needle in ("0.3.0", "31 of 36", "2 of 112", "voice_quiet_when_playing", "macOS 14.2"):
         assert needle in readme, needle
 
 

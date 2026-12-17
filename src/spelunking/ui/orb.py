@@ -200,9 +200,10 @@ class OrbWindow(QWidget):
     def _start_thread(self) -> None:
         if self._motion == "still" or self._thread is not None:
             return
-        self._stop.clear()
+        # Its own event: a thread that outlived the last stop must still see that stop.
+        self._stop = threading.Event()
         self._waiting = False
-        self._thread = threading.Thread(target=self._run, name="spelunking-orb", daemon=True)
+        self._thread = threading.Thread(target=self._run, args=(self._stop,), name="spelunking-orb", daemon=True)
         self._thread.start()
 
     def _stop_thread(self) -> None:
@@ -232,14 +233,14 @@ class OrbWindow(QWidget):
                                        sparks=False)
         return dataclasses.replace(look, level=self._level, flicker=flicker)
 
-    def _run(self) -> None:
+    def _run(self, stop: threading.Event) -> None:
         last = self._clock()
         try:
-            while not self._stop.is_set():
+            while not stop.is_set():
                 period = 1.0 / self._rate()
                 if self._dark or self._waiting:
                     # Nobody can see it, or the window has not taken the last frame yet: draw nothing.
-                    self._stop.wait(period)
+                    stop.wait(period)
                     last = self._clock()
                     continue
                 now = self._clock()
@@ -249,7 +250,7 @@ class OrbWindow(QWidget):
                     self._pending = frame
                 self._waiting = True
                 self._frame_ready.emit()
-                self._stop.wait(max(0.0, period - (self._clock() - now)))
+                stop.wait(max(0.0, period - (self._clock() - now)))
         except Exception as err:  # a broken orb must never take the app with it
             self.failed.emit(type(err).__name__)
 
