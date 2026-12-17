@@ -11,7 +11,7 @@ from spelunking.policy import OpenPolicy
 
 def test_version_flag_prints_version(capsys):
     assert cli.main(["--version"]) == 0
-    assert capsys.readouterr().out.strip() == "spelunking 0.2.0"
+    assert capsys.readouterr().out.strip() == "spelunking 0.3.0"
 
 
 def test_check_flag_prints_the_report_and_fails_on_a_problem(monkeypatch, capsys):
@@ -50,6 +50,25 @@ def test_selftest_flag(monkeypatch):
     ran = []
     monkeypatch.setattr(cli, "run_selftest", lambda config: ran.append(True) or 0)
     assert cli.main(["--selftest"]) == 0 and ran == [True]
+
+
+def test_listen_test_flag_runs_the_listen_test_and_builds_no_app(monkeypatch):
+    import spelunking.voice.listen_test as listen_test
+
+    seen = []
+    monkeypatch.setattr(listen_test, "main", lambda config: seen.append(config) or 7)
+    monkeypatch.setattr(cli, "run_app", lambda *args, **kwargs: pytest.fail("the app was built"))
+    monkeypatch.setattr(cli, "run_once", lambda *args, **kwargs: pytest.fail("a session was started"))
+    assert cli.main(["--listen-test"]) == 7
+    assert len(seen) == 1 and isinstance(seen[0], Config)
+
+
+def test_the_help_says_the_listen_test_starts_nothing_and_writes_nothing(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["--help"])
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert "--listen-test" in help_text
+    assert "listen and print what would be taken; starts no Claude session and writes nothing" in help_text
 
 
 def test_modes_cannot_be_combined():

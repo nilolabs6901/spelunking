@@ -34,6 +34,13 @@ def run_selftest(config: Config) -> int:
     return selftest_main(config)
 
 
+def run_listen_test(config: Config) -> int:
+    # Looked up through the module each time, so a test can stand in for it.
+    from .voice import listen_test
+
+    return listen_test.main(config)
+
+
 def main(argv: list[str] | None = None, *, policy: SignInPolicy | None = None) -> int:
     if policy is None:
         policy = OpenPolicy()
@@ -51,6 +58,8 @@ def main(argv: list[str] | None = None, *, policy: SignInPolicy | None = None) -
                       help="live check: moves the pointer in a small square and watches for your input")
     mode.add_argument("--once", metavar="TEXT",
                       help="run one instruction without the bar and print what happens")
+    mode.add_argument("--listen-test", action="store_true",
+                      help="listen and print what would be taken; starts no Claude session and writes nothing")
     mode.add_argument("--version", action="store_true", help="print the version and exit")
     args = parser.parse_args(argv)
 
@@ -64,6 +73,8 @@ def main(argv: list[str] | None = None, *, policy: SignInPolicy | None = None) -
         return check.exit_code(results)
     if args.selftest:
         return run_selftest(config)
+    if args.listen_test:
+        return run_listen_test(config)
     if args.once is not None:
         text = args.once.strip()
         if not text:

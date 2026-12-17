@@ -76,3 +76,42 @@ def test_show_usage_defaults_to_on_and_can_be_switched_off_in_the_file(tmp_path)
     assert load(p).show_usage is True
     p.write_text('{"show_usage": 0}')
     assert load(p).show_usage is True
+
+
+def test_new_settings_have_their_defaults(tmp_path):
+    cfg = load(tmp_path / "missing.json")
+    assert (cfg.orb, cfg.orb_motion, cfg.voice_addressing) == (True, "full", "name")
+    assert (cfg.voice_name, cfg.voice_name_spellings) == ("spelunking", "")
+    assert (cfg.voice_quiet_on_calls, cfg.voice_quiet_when_playing, cfg.voice_note_seen) == (True, False, False)
+
+
+def test_bad_new_settings_fall_back(tmp_path):
+    p = tmp_path / "config.json"
+    p.write_text('{"orb_motion": "wild", "voice_addressing": "telepathy", "voice_name": "x", "orb": "yes"}')
+    cfg = load(p)
+    assert (cfg.orb, cfg.orb_motion, cfg.voice_addressing, cfg.voice_name) == (True, "full", "name", "spelunking")
+
+
+def test_name_error_and_spellings():
+    from spelunking.config import name_error, spellings
+
+    assert name_error("Spelunking") is None and name_error("hey orb") is None
+    for bad in ("x", "", "r2d2", "a" * 25):
+        assert name_error(bad), bad
+    assert spellings(Config(voice_name_spellings="Spelunky, spell lunking,, ")) == ("spelunky", "spell lunking")
+
+
+def test_a_name_cannot_be_a_word_that_stops_or_answers_or_sound_like_one():
+    from spelunking.config import name_error
+
+    for bad in ("no", "stop", "halt", "walt", "noah", "okay", "yes", "hey", "Never mind"):
+        assert name_error(bad), bad
+    for fine in ("spelunking", "jarvis", "dana", "orb", "marcus", "computer"):
+        assert name_error(fine) is None, fine
+
+
+def test_extra_spellings_follow_the_names_rules():
+    from spelunking.config import spellings
+
+    cfg = Config(voice_name_spellings="spelunky, a, 4x4, stop, spell lunking, nah")
+    assert spellings(cfg) == ("spelunky", "spell lunking")

@@ -10,9 +10,11 @@ import AppKit
 import objc
 
 # Above menus and popovers (level 101), so those stay in the capture taken
-# beneath Spelunking's own windows. The bar sits one level above the overlay.
+# beneath Spelunking's own windows. The orb sits one level above the overlay
+# and the bar one above the orb, so the text field covers the orb's upper wisps.
 OVERLAY_LEVEL = 1000
-BAR_LEVEL = OVERLAY_LEVEL + 1
+ORB_LEVEL = OVERLAY_LEVEL + 1
+BAR_LEVEL = OVERLAY_LEVEL + 2
 
 _EVERYWHERE = (
     AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces
@@ -50,9 +52,36 @@ def style_overlay(widget) -> bool:
     return _style(widget, OVERLAY_LEVEL, True)
 
 
+def style_orb(widget) -> bool:
+    """Float the orb above the overlay on every Space."""
+    return _style(widget, ORB_LEVEL, False)
+
+
 def style_bar(widget) -> bool:
-    """Float the bar above the overlay on every Space."""
+    """Float the bar above the orb on every Space."""
     return _style(widget, BAR_LEVEL, False)
+
+
+def reduce_motion() -> bool:
+    """Whether macOS is set to reduce motion. False when that cannot be read."""
+    try:
+        return bool(AppKit.NSWorkspace.sharedWorkspace().accessibilityDisplayShouldReduceMotion())
+    except Exception:
+        return False
+
+
+def screen_dark() -> bool:
+    """Whether nobody can see the screen: the main display is asleep or the session is locked.
+    False when that cannot be read."""
+    try:
+        import Quartz
+
+        if Quartz.CGDisplayIsAsleep(Quartz.CGMainDisplayID()):
+            return True
+        session = Quartz.CGSessionCopyCurrentDictionary()
+        return bool(session and session.get("CGSSessionScreenIsLocked"))
+    except Exception:
+        return False
 
 
 def set_click_through(widget, on: bool) -> bool:
