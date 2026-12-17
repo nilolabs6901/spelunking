@@ -108,6 +108,10 @@ _SUBJECTS = frozenset({
 # How a request about the screen may begin.
 _QUESTION_STARTS = ("what", "whats", "which", "where", "wheres", "how many", "how much", "is", "are", "does", "do")
 _LOOKING_BACK = frozenset({"was", "were", "did", "had", "why"})
+# People ask each other about these as well: "What's the link to the restaurant?" A
+# question about one counts when it points at it, or asks what the computer is doing.
+_TALKED_ABOUT = frozenset({"link", "links", "app", "apps", "application", "website", "webpage", "web page"})
+_ON_SCREEN = ("open", "running", "in front", "on the screen", "on screen", "on the page")
 # Facts about this computer, and facts that are about it only when the phrase says whose.
 _COMPUTER_FACTS = ("disk space", "macos", "mac os")
 _FACTS_OF_MINE = ("battery", "storage", "memory", "wifi", "wi fi", "bluetooth")
@@ -166,9 +170,11 @@ class RulesJudge:
             return False
         if asked.last_instruction and self._follows_up(words):
             return True
-        words = self._without_openers(words)
+        said, words = words, self._without_openers(words)
         if not words:
             return False
+        if words == ["go", "back"] and "lets" in said:
+            return False   # "Let's go back" is for whoever is walking along
         if self._asks_about_the_screen(words):
             return True
         return self._commands(words)
@@ -193,7 +199,7 @@ class RulesJudge:
             if word in _HOMONYMS and any(w in _POINTERS for w in words[max(0, i - 3):i]):
                 return True
         # "Open Notes", "switch to Mail": a plain-word app counts right after the verb, with no "the".
-        if after_launch_verb and words and words[0] in self._plain_apps:
+        if after_launch_verb and _starts(words, self._plain_apps):
             return True
         return False
 
@@ -209,6 +215,8 @@ class RulesJudge:
             return words[1:2] in (["in"], ["out"]) or self._names_a_thing(words[1:])
         if words[0] in _RELOAD_VERBS:
             return len(words) == 1 or words[1:] in _BARE_OBJECTS or self._names_a_thing(words[1:])
+        if words[0] == "google" and _starts(words, self._apps) > 1:
+            return False   # "Google Chrome is slow" is about the app, not a search
         taken = _starts(words, _SEARCH_VERBS)
         if taken:
             return bool(words[taken:]) and words[taken:] not in _BARE_OBJECTS
@@ -241,12 +249,15 @@ class RulesJudge:
         if any(word in _LOOKING_BACK or word in _OTHER_PEOPLE for word in words):
             return False
         text = " ".join(words)
-        if _has(text, _COMPUTER_FACTS) or _has(text, (t for t in _STRONG_THINGS if t not in _NOT_ASKED_ABOUT)):
+        if _has(text, _COMPUTER_FACTS) or _has(
+                text, (t for t in _STRONG_THINGS if t not in _NOT_ASKED_ABOUT and t not in _TALKED_ABOUT)):
+            return True
+        if _has(text, _TALKED_ABOUT) and _has(text, _ON_SCREEN):
             return True
         if _has(text, _FACTS_OF_MINE) and _has(text, _MINE):
             return True
         for i, word in enumerate(words):
-            if word in _USUAL_THINGS or word in _HOMONYMS or word == "error":
+            if word in _USUAL_THINGS or word in _HOMONYMS or word in _TALKED_ABOUT or word == "error":
                 if any(w in ("this", "these", "my") for w in words[max(0, i - 3):i]):
                     return True
         return False

@@ -134,3 +134,35 @@ def test_the_rules_keep_their_numbers_on_the_rows_they_are_tuned_on():
     assert s.talk_checks == 228 and s.requests == 74
     assert s.wrongly_taken == 0
     assert s.taken >= 0.75 * s.requests
+
+
+# -- after the 0.3.0 review --
+
+def test_asking_a_person_about_a_link_or_an_app_is_not_a_request():
+    judge = RulesJudge(APPS)
+    for text in ("What's the link to the restaurant?", "Is there an app for that?", "Which website was cheaper?"):
+        assert judge.is_request(Asked(text)) is False, text
+    for text in ("What is this link?", "Is this website safe?", "Which app is in front?", "What apps are open?",
+                 "Which browser tab is playing?"):
+        assert judge.is_request(Asked(text)) is True, text
+
+
+def test_an_app_whose_name_starts_with_google_is_not_a_search():
+    judge = RulesJudge(APPS)
+    assert judge.is_request(Asked("Google Chrome is so slow today.")) is False
+    assert judge.is_request(Asked("Google the weather in Boston.")) is True
+
+
+def test_an_app_with_a_plain_name_of_two_words_can_be_opened():
+    judge = RulesJudge(("find my", "mail"))
+    assert judge.is_request(Asked("Open Find My.")) is True
+    assert judge.is_request(Asked("Open Mail.")) is True
+    assert judge.is_request(Asked("Open find.")) is False
+
+
+def test_lets_go_back_is_said_to_a_person():
+    judge = RulesJudge(APPS)
+    for earlier in ("", EARLIER):
+        assert judge.is_request(Asked("Let's go back.", last_instruction=earlier)) is False
+    for text in ("Go back.", "Please go back.", "Let's go back to the previous page."):
+        assert judge.is_request(Asked(text)) is True, text

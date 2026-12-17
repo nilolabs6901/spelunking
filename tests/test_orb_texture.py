@@ -110,3 +110,12 @@ def test_a_damaged_picture_is_refused_in_words_not_with_a_crash(tmp_path):
     write_orb(path)
     damage_png(path)
     assert load_texture(path) == (None, "it is not a picture this app can read")
+
+
+def test_a_very_large_picture_is_made_smaller_before_it_fills_the_memory(tmp_path):
+    big = Image.new("RGBA", (4096, 4096), (0, 0, 0, 0))
+    ImageDraw.Draw(big).ellipse([1024, 1024, 3072, 3072], fill=(30, 120, 240, 255))
+    big.save(tmp_path / "orb.png")
+    texture, why = load_texture(tmp_path / "orb.png")
+    assert why == "" and texture.shape == (1024, 1024, 4)
+    assert texture[512, 512, 3] == 1.0 and texture[5, 5, 3] == 0.0

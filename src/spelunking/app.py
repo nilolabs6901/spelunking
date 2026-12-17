@@ -360,7 +360,9 @@ class SpelunkingApp:
         self._awake_timer: QTimer | None = None
         self._last_instruction: tuple[str, float] | None = None   # kept in memory only, never written down
         self._judge_started: float | None = None   # when a task began on the judge's say-so, until it acts
-        self._judging: dict[int, tuple[str, int]] = {}   # ticket: (the phrase, stop count when it was heard)
+        # ticket: (the phrase, the stop count when it was heard, when it was begun)
+        self._judging: dict[int, tuple[str, int, float]] = {}
+        self._mic_off_at = float("-inf")   # when the microphone was last switched off
         self._tickets = 0
         self._judge_thread: _JudgeThread | None = None
         self._voice_line = ""   # the last voice line written to the log, to count a run of it
@@ -768,12 +770,16 @@ class SpelunkingApp:
 
     # -- speech ---------------------------------------------------------------
 
-    def _scene(self, heard: Heard | None = None) -> Scene:
-        """What is true right now, for the rules that weigh a phrase."""
+    def _scene(self, heard: Heard | None = None, since: float | None = None) -> Scene:
+        """What is true right now, for the rules that weigh a phrase. `since` is when a
+        phrase weighed a second time was begun: a call that started after it counts too."""
         config = self.config
         on_mic = playing = False
-        if heard is not None and self.watch is not None and config.voice_addressing != "all":
-            capturing, sounding = self.watch.busy_between(heard.started, heard.ended)
+        spoken = None if since is None else (since, self._clock())
+        if heard is not None:
+            spoken = (heard.started, heard.ended)
+        if spoken is not None and self.watch is not None and config.voice_addressing != "all":
+            capturing, sounding = self.watch.busy_between(*spoken)
             on_mic = capturing and config.voice_quiet_on_calls
             playing = sounding and config.voice_quiet_when_playing
         started = self._judge_started
@@ -799,7 +805,11 @@ class SpelunkingApp:
         scene = self._scene(heard)
         verdict = decide(heard.text, scene, self.config.voice_name, spellings(self.config))
         if verdict.action == "judge":
-            self._ask_judge(verdict.text, scene.task_running, stamp)
+            if heard.started < self._mic_off_at:
+                # Its words arrived after the microphone was switched off.
+                self._log_voice("voice: drop mic_off")
+                return
+            self._ask_judge(verdict.text, scene.task_running, stamp, heard.started)
             return
         self._log_voice(f"voice: {verdict.action} {verdict.reason}")
         self._apply(verdict, stamp, heard.ended)
@@ -895,7 +905,7 @@ class SpelunkingApp:
     def _awake_look_off(self) -> None:
         self._update_listening_look()
 
-    def _ask_judge(self, text: str, task_running: bool, stamp: int) -> None:
+    def _ask_judge(self, text: str, task_running: bool, stamp: int, started: float) -> None:
         """Nobody said the name and no rule settles it: ask the judge, and do not wait long."""
         last = self._last_instruction
         earlier = last[0] if last is not None and self._clock() - last[1] < RECENT_S else ""
@@ -904,7 +914,7 @@ class SpelunkingApp:
         if not self._judge_thread.ask(self.judge, ticket, Asked(text, task_running, earlier)):
             self._log_voice("voice: judge busy")
             return
-        self._judging[ticket] = (text, stamp)
+        self._judging[ticket] = (text, stamp, started)
         QTimer.singleShot(int(JUDGE_WAIT_S * 1000), lambda: self._judge_late(ticket))
 
     def _judge_late(self, ticket: int) -> None:
@@ -916,14 +926,14 @@ class SpelunkingApp:
         waiting = self._judging.pop(ticket, None)
         if waiting is None:
             return   # too late: it was dropped when its time ran out
-        text, stamp = waiting
+        text, stamp, started = waiting
         if answer is not True:
             self._log_voice(f"voice: judge no {took_ms}ms")
             return
         self._log_voice(f"voice: judge yes {took_ms}ms")
         # Things may have changed while the judge thought: a question appeared, a
         # call started, a stop was pressed. The rules look once more.
-        verdict = decide(text, self._scene(), self.config.voice_name, spellings(self.config))
+        verdict = decide(text, self._scene(since=started), self.config.voice_name, spellings(self.config))
         if verdict.action == "judge":
             if self.manager.stop_count != stamp:
                 self._log_voice("voice: drop stopped")
@@ -1258,6 +1268,9 @@ class SpelunkingApp:
     def _set_mic(self, on: bool) -> None:
         if not on:
             self._stop_mic()
+            # Nobody said the name in what is still with the judge, so it goes with the microphone.
+            self._mic_off_at = self._clock()
+            self._judging.clear()
             self.bar.set_mic(False)
             self._voice_changed(False)
             return

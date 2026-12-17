@@ -275,7 +275,7 @@ follow-up, such as "again" or "the other one".
 
 How well it does is not settled. The rules were tuned on two thirds of a list of 300
 written phrases (`tests/data/addressing.tsv`) and measured on the rest. There they took
-32 of 36 requests, and wrongly took 2 of 112 checks of room talk, phone calls, thinking
+31 of 36 requests, and wrongly took 2 of 112 checks of room talk, phone calls, thinking
 out loud and dictation (one phrase, checked twice). That is the best case and not a blind
 test: both parts of the list came from one author and one way of writing phrases, and
 none was recorded in a real room. An independent review then tried an earlier version of

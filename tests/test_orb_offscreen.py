@@ -204,3 +204,30 @@ def test_the_orb_can_be_put_at_a_given_spot_and_is_kept_on_the_screen(app):
     assert orb.pos() == QtCore.QPoint(300, 400)
     orb.place(SCREEN, QtCore.QPoint(9000, 400))
     assert orb.pos() == QtCore.QPoint(1920 - 184, 400)
+
+
+def test_a_frame_stuck_past_the_stop_does_not_draw_beside_the_new_thread(app, monkeypatch):
+    import threading
+
+    from spelunking.ui.orb import OrbWindow
+
+    orb = OrbWindow(disc_texture(), "full")
+    stuck, entered, real = threading.Event(), threading.Event(), orb._renderer.frame
+
+    def frame(dt, look):
+        if not entered.is_set():
+            entered.set()
+            stuck.wait(10)
+        return real(dt, look)
+
+    monkeypatch.setattr(orb._renderer, "frame", frame)
+    orb.start()
+    old = orb._thread
+    assert entered.wait(2)
+    orb.set_motion("calm")           # gives up on the stuck frame and starts a new thread
+    try:
+        stuck.set()
+        old.join(2)
+        assert not old.is_alive() and orb._thread is not old
+    finally:
+        orb.stop()

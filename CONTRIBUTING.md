@@ -112,8 +112,10 @@ They put a dialog on someone's screen or move their machine:
   yes is weighed by the rules once more before anything is sent
   (`SpelunkingApp._on_judged`), with the stop count from when the phrase was heard. A
   spoken stop or no does not move that count, so it clears what is still with the judge
-  itself (`_drop_waiting`). A phrase weighed a second time never counts as said after the
-  name. Never let a judge, built-in or a model, answer a question or outrank a stop. A
+  itself (`_drop_waiting`), and so does switching the microphone off (`_set_mic`). The
+  second look covers the time from when the phrase was begun until now, so a call that
+  started while the judge was thinking counts. A phrase weighed a second time never counts
+  as said after the name. Never let a judge, built-in or a model, answer a question or outrank a stop. A
   judge that hangs must not gather a line: `_JudgeThread.ask` refuses past `JUDGE_LINE`.
 - **Holding the talk key is the name.** `InputArbiter` turns the key going down and up
   into "down", "up" or "cancel" (another key pressed while it is held is a shortcut).

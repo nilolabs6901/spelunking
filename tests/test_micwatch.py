@@ -94,3 +94,26 @@ def test_the_reader_is_empty_away_from_a_mac():
     from spelunking.mac.micuse import read_users
 
     assert read_users() == []
+
+
+def test_a_reader_stuck_past_the_stop_does_not_come_back_to_life():
+    stuck, calls = threading.Event(), []
+
+    def read():
+        calls.append(threading.current_thread())
+        if len(calls) == 1:
+            stuck.wait(10)
+        return []
+
+    watch = MicWatch(read, 42, period_s=0.01)
+    watch.start()
+    while not calls:
+        time.sleep(0.005)
+    watch.stop()                     # gives up on the stuck reader
+    watch.start()
+    try:
+        stuck.set()
+        calls[0].join(2)
+        assert not calls[0].is_alive()
+    finally:
+        watch.stop()
