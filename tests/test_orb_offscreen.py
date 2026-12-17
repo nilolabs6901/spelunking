@@ -135,3 +135,72 @@ def test_the_orb_sits_bottom_center_on_the_bars_margin(app):
     orb = make_orb()
     orb.place(QtCore.QRect(0, 25, 1920, 1055))
     assert orb.pos() == QtCore.QPoint((1920 - 184) // 2, 25 + 1055 - 104 - 184)
+
+
+def mouse(orb, kind, local, buttons):
+    """Send the orb a mouse event at a point given in its own coordinates."""
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    pos = QPointF(local)
+    glob = QPointF(orb.mapToGlobal(local))
+    button = Qt.MouseButton.LeftButton if kind != QtCore.QEvent.Type.MouseMove else Qt.MouseButton.NoButton
+    QtWidgets.QApplication.sendEvent(orb, QMouseEvent(kind, pos, glob, button, buttons, Qt.KeyboardModifier.NoModifier))
+
+
+def drag(orb, start, steps):
+    """Press on `start`, move by each (dx, dy) in turn, measured from the press, then let go."""
+    held, free = QtCore.Qt.MouseButton.LeftButton, QtCore.Qt.MouseButton.NoButton
+    origin = orb.pos()
+    mouse(orb, QtCore.QEvent.Type.MouseButtonPress, start, held)
+    for dx, dy in steps:
+        # the window may have moved under the pointer: work out where the pointer is now
+        target = origin + start + QtCore.QPoint(dx, dy)
+        mouse(orb, QtCore.QEvent.Type.MouseMove, target - orb.pos(), held)
+    end = origin + start + QtCore.QPoint(*steps[-1]) if steps else origin + start
+    mouse(orb, QtCore.QEvent.Type.MouseButtonRelease, end - orb.pos(), free)
+
+
+SCREEN = QtCore.QRect(0, 25, 1920, 1055)
+
+
+def test_dragging_the_ball_moves_the_orb_and_is_not_a_click(app):
+    orb = make_orb()
+    orb.place(SCREEN)
+    start = orb.pos()
+    clicks, moving, dropped = record(orb.clicked), record(orb.dragged), record(orb.dropped)
+    drag(orb, QtCore.QPoint(92, 92), [(-40, -30), (-300, -200)])
+    assert orb.pos() == start + QtCore.QPoint(-300, -200)
+    assert clicks == [] and len(moving) == 2 and len(dropped) == 1
+
+
+def test_a_small_wobble_is_still_a_click(app):
+    orb = make_orb()
+    orb.place(SCREEN)
+    start = orb.pos()
+    clicks, dropped = record(orb.clicked), record(orb.dropped)
+    drag(orb, QtCore.QPoint(92, 92), [(2, -3)])
+    assert orb.pos() == start and len(clicks) == 1 and dropped == []
+
+
+def test_a_drag_stops_at_the_edge_of_the_screen(app):
+    orb = make_orb()
+    orb.place(SCREEN)
+    drag(orb, QtCore.QPoint(92, 92), [(-5000, -5000)])
+    assert orb.pos() == QtCore.QPoint(0, 25)
+
+
+def test_a_press_off_the_ball_drags_nothing(app):
+    orb = make_orb()
+    orb.place(SCREEN)
+    start = orb.pos()
+    drag(orb, QtCore.QPoint(4, 4), [(-200, -200)])
+    assert orb.pos() == start
+
+
+def test_the_orb_can_be_put_at_a_given_spot_and_is_kept_on_the_screen(app):
+    orb = make_orb()
+    orb.place(SCREEN, QtCore.QPoint(300, 400))
+    assert orb.pos() == QtCore.QPoint(300, 400)
+    orb.place(SCREEN, QtCore.QPoint(9000, 400))
+    assert orb.pos() == QtCore.QPoint(1920 - 184, 400)

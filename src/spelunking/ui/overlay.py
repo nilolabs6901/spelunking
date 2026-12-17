@@ -164,9 +164,11 @@ class Overlay(QWidget):
                 self._background = color
         self.update()
 
-    def set_caption_anchor(self, y: int) -> None:
-        """Captions sit just above this line, normally the top of the bar."""
+    def set_caption_anchor(self, y: int, below: int | None = None) -> None:
+        """Captions sit just above this line, normally the top of the bar. When there is no
+        room above it, they sit just below `below`, the bottom of what is in the way."""
         self._anchor = int(y)
+        self._below = None if below is None else int(below)
         self.update()
 
     def tick(self) -> None:
@@ -347,7 +349,10 @@ class Overlay(QWidget):
         text = metrics.boundingRect(room, flags, self._caption_shown())
         width = min(CAPTION_MAX_WIDTH, text.width() + 2 * CAPTION_PAD_X + 2)
         height = text.height() + 2 * CAPTION_PAD_Y
-        return QRect((self.width() - width) // 2, self._anchor - CAPTION_GAP - height, width, height)
+        top = self._anchor - CAPTION_GAP - height
+        if top < 0 and getattr(self, "_below", None) is not None:
+            top = self._below + CAPTION_GAP
+        return QRect((self.width() - width) // 2, top, width, height)
 
     def _paint_caption(self, painter: QPainter, now: float) -> None:
         if self.caption_text is None:

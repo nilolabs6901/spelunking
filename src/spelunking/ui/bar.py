@@ -237,6 +237,7 @@ class CommandBar(QWidget):
         self._pause_note = ""
         self._available: QRect | None = None
         self._lift = 0
+        self._orb: QRect | None = None
         self._base_opacity = 1.0
         self._fade: QPropertyAnimation | None = None
         self.revealed = True
@@ -423,9 +424,9 @@ class CommandBar(QWidget):
             panel.glass = bool(on)
             panel.update()
 
-    def set_lift(self, px: int) -> None:
-        """Sit this many pixels higher, to leave room for the orb underneath."""
-        self._lift = int(px)
+    def set_anchor(self, orb: QRect | None) -> None:
+        """Sit next to the orb at this place on the screen, or at the bottom centre with no orb."""
+        self._orb = QRect(orb) if orb is not None else None
         self._reposition()
 
     def set_base_opacity(self, value: float) -> None:
@@ -480,7 +481,13 @@ class CommandBar(QWidget):
     # -- internals ------------------------------------------------------------
 
     def _reposition(self) -> None:
-        if self._available is not None:
+        if self._available is None:
+            return
+        if self._orb is not None:
+            from .orb_spot import bar_near_orb
+
+            self.move(bar_near_orb(self._available, self.size(), self._orb))
+        else:
             self.move(bar_position(self._available, self.size(), self._lift))
 
     def _submit(self) -> None:

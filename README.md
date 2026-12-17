@@ -183,6 +183,11 @@ around it lets them through to whatever is beneath, and so does the whole orb wh
 works. While the settings window is open the orb steps out of its way. With no picture
 there, nothing changes and the bar shows as before.
 
+To move the orb, drag the ball anywhere on the screen. It stays wholly on the screen, and
+the text field and captions follow it, opening below the orb when it is at the top. It
+comes back to the same place next time, kept per screen. "Put the orb back" in the menu
+bar menu returns it to the bottom center. It cannot be dragged while Claude works.
+
 To prepare a picture, start from one of a glowing ball on a dark background and say where
 the ball is: its centre and its radius, in pixels.
 

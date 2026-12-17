@@ -144,6 +144,10 @@ They put a dialog on someone's screen or move their machine:
   or not at all, and the orb's frame is a square that floats above every app. So it lets
   clicks through unless the pointer is on the ball (`SpelunkingApp._watch_orb`), and
   always while Claude works or the settings window is open.
+- **Where the orb goes is plain arithmetic.** `ui/orb_spot.py` keeps it wholly on the
+  usable screen, stores its place per screen as a share of the screen (so it survives a
+  new resolution) in `orb_spots`, and puts the text field next to it. A press on the ball
+  is a click unless it moves more than the system's drag distance.
 - **The orb's picture is the user's file.** The app reads `~/.spelunking/orb.png` and never
   copies, uploads or logs it. Tests use the disc that `tests/orb_fixtures.py` draws. Do not
   add artwork to the repository. The orb drawn by code (`builtin_texture`) stays switched

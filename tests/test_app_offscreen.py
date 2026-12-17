@@ -1633,3 +1633,70 @@ def test_the_orb_takes_clicks_only_while_the_pointer_is_on_it(qt):
     finally:
         app.stop()
         app.shutdown()
+
+
+# -- moving the orb --------------------------------------------------------------
+
+def test_the_field_follows_the_orb_while_it_is_dragged(qt):
+    from spelunking.ui.orb_spot import bar_near_orb
+
+    app = make_app(picture=True)
+    try:
+        available = app.qt.primaryScreen().availableGeometry()
+        app.orb.move(available.x() + 40, available.y() + 300)
+        app.orb.dragged.emit()
+        assert app.bar.pos() == bar_near_orb(available, app.bar.size(), app.orb.frameGeometry())
+    finally:
+        app.shutdown()
+
+
+def test_where_the_orb_is_dropped_is_remembered_for_next_time(qt):
+    from spelunking.config import load
+    from spelunking.ui.orb_spot import read_spots
+
+    app = make_app(picture=True)
+    try:
+        available = app.qt.primaryScreen().availableGeometry()
+        spot = QtCore.QPoint(available.x() + 40, available.y() + 30)
+        app.orb.move(spot)
+        app.orb.dropped.emit()
+        saved = load()
+        assert len(read_spots(saved.orb_spots)) == 1
+    finally:
+        app.shutdown()
+    again = make_app(picture=True, config=saved)
+    try:
+        assert again.orb.pos() == spot
+    finally:
+        again.shutdown()
+
+
+def test_put_the_orb_back_returns_it_home_and_forgets_the_spot(qt):
+    from spelunking.config import load
+    from spelunking.ui.bar import ORB_LIFT, bar_position
+    from spelunking.ui.orb_spot import home_spot
+
+    app = make_app(picture=True)
+    try:
+        available = app.qt.primaryScreen().availableGeometry()
+        app.orb.move(available.x() + 40, available.y() + 30)
+        app.orb.dropped.emit()
+        app.put_orb_back()
+        assert app.orb.pos() == home_spot(available)
+        assert load().orb_spots == ""
+        assert app.bar.pos() == bar_position(available, app.bar.size(), lift=ORB_LIFT)
+    finally:
+        app.shutdown()
+
+
+def test_with_the_orb_at_the_top_a_caption_shows_below_it(qt):
+    app = make_app(picture=True)
+    try:
+        available = app.qt.primaryScreen().availableGeometry()
+        app.orb.move(available.x() + 300, available.y())
+        app.orb.dropped.emit()
+        fold_now(app)
+        app.overlay.caption("Opening Safari")
+        assert app.overlay.caption_rect().top() >= app.orb.y() + app.orb.height() - 30
+    finally:
+        app.shutdown()

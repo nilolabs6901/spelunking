@@ -15,10 +15,10 @@ import time
 import numpy as np
 from PySide6.QtCore import QPoint, QRect, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QRegion
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QApplication, QWidget
 
 from . import theme
-from .bar import BOTTOM_MARGIN, paint_microphone
+from .bar import paint_microphone
 from .orb_render import FRAME, Look, OrbRenderer
 
 ORB_BOX = 184
@@ -66,6 +66,8 @@ def _to_image(frame: np.ndarray) -> QImage:
 
 class OrbWindow(QWidget):
     clicked = Signal()
+    dragged = Signal()          # moved by hand, while the button is still down
+    dropped = Signal()          # let go after a drag: the new place is worth keeping
     failed = Signal(str)        # the class name of what went wrong, nothing else
     _frame_ready = Signal()
 
@@ -163,10 +165,12 @@ class OrbWindow(QWidget):
         dy = point.y() - (self.y() + ORB_BOX / 2)
         return dx * dx + dy * dy <= CLICK_RADIUS ** 2
 
-    def place(self, available: QRect) -> None:
-        """Bottom centre of the usable screen, on the margin the bar keeps."""
-        self.move(QPoint(available.x() + (available.width() - ORB_BOX) // 2,
-                         available.y() + available.height() - BOTTOM_MARGIN - ORB_BOX))
+    def place(self, available: QRect, spot: QPoint | None = None) -> None:
+        """At `spot`, kept wholly on the usable screen, or bottom centre on the margin the bar keeps."""
+        from .orb_spot import clamp_spot, home_spot
+
+        self._bounds = QRect(available)
+        self.move(clamp_spot(spot, available) if spot is not None else home_spot(available))
 
     # -- frames ---------------------------------------------------------------
 
@@ -298,15 +302,50 @@ class OrbWindow(QWidget):
         paint_microphone(painter, theme.TEXT)
         painter.restore()
 
+    # A press on the ball is a click if it lets go where it started, and a drag if it moves.
+
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
             middle = ORB_BOX / 2
             pos = event.position()
             if (pos.x() - middle) ** 2 + (pos.y() - middle) ** 2 <= CLICK_RADIUS ** 2:
-                self.clicked.emit()
+                self._press = (event.globalPosition().toPoint(), self.pos())
+                self._dragging = False
                 event.accept()
                 return
         event.ignore()
+
+    def mouseMoveEvent(self, event) -> None:
+        press = getattr(self, "_press", None)
+        if press is None:
+            event.ignore()
+            return
+        moved = event.globalPosition().toPoint() - press[0]
+        # A press that moves less than the system's drag distance is still a click.
+        if not self._dragging and moved.manhattanLength() < QApplication.startDragDistance():
+            return
+        self._dragging = True
+        spot = press[1] + moved
+        bounds = getattr(self, "_bounds", None)
+        if bounds is not None:
+            from .orb_spot import clamp_spot
+
+            spot = clamp_spot(spot, bounds)
+        self.move(spot)
+        self.dragged.emit()
+        event.accept()
+
+    def mouseReleaseEvent(self, event) -> None:
+        press, self._press = getattr(self, "_press", None), None
+        if press is None or event.button() != Qt.MouseButton.LeftButton:
+            event.ignore()
+            return
+        if self._dragging:
+            self._dragging = False
+            self.dropped.emit()
+        else:
+            self.clicked.emit()
+        event.accept()
 
     def closeEvent(self, event) -> None:
         self.stop()

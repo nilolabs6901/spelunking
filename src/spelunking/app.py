@@ -40,10 +40,11 @@ from .manager import BrainMaker, SessionManager, display_state
 from .messages import WHERE_TO_GRANT, permissions_message
 from .policy import SignInPolicy, required
 from .screen import FakeScreen, Screen
-from .ui.bar import MIC_TIP, ORB_LIFT, CommandBar
+from .ui.bar import MIC_TIP, CommandBar
 from .ui.bridge import UiBridge
 from .ui.fold import Fold
 from .ui.orb import OrbWindow, effective_motion
+from .ui.orb_spot import read_spots, screen_key, spot_from, spot_of, write_spots
 from .ui.orb_texture import builtin_texture, load_texture
 from .ui.overlay import Overlay
 from .ui.settings import SettingsDialog
@@ -453,7 +454,6 @@ class SpelunkingApp:
             return
         self._orb_motion = motion
         self.bar.set_glass(True)
-        self.bar.set_lift(ORB_LIFT)
         self.fold.nudge()  # the field shows at the start, so a new user sees where to type
 
     def _orb_failed(self, kind: str) -> None:
@@ -464,7 +464,7 @@ class SpelunkingApp:
         self.log("orb stopped: " + _code(kind))
         orb.stop()
         orb.close()
-        self.bar.set_lift(0)
+        self.bar.set_anchor(None)
         self.bar.reveal(True, animate=False)
         self._place_caption()
         self._apply_windows()
@@ -557,18 +557,63 @@ class SpelunkingApp:
         if self.orb is not None:
             self.orb.clicked.connect(lambda: self.toggle_bar())
             self.orb.failed.connect(self._orb_failed)
+            self.orb.dragged.connect(self._follow_orb)
+            self.orb.dropped.connect(self._remember_orb_spot)
 
     def _show_windows(self) -> None:
         self.overlay.show()
         available = self.qt.primaryScreen().availableGeometry()
         if self.orb is not None:
-            self.orb.place(available)
+            self.orb.place(available, self._saved_orb_spot(available))
+            self.bar.set_anchor(self.orb.frameGeometry())
             self.orb.show()
             self.orb.start()
         self.bar.place(available)
         self.bar.show()
         self.backends.exclude_ids[:] = self.backends.shell.style(self.bar, self.overlay, self.orb)
         self._place_caption()
+
+    # -- moving the orb ----------------------------------------------------------
+
+    def _orb_screen_key(self, available) -> str:
+        return screen_key(self.qt.primaryScreen().name(), available)
+
+    def _saved_orb_spot(self, available):
+        share = read_spots(self.config.orb_spots).get(self._orb_screen_key(available))
+        return None if share is None else spot_from(share, available)
+
+    def _follow_orb(self) -> None:
+        """The field and the captions go where the orb is."""
+        if self.orb is not None:
+            self.bar.set_anchor(self.orb.frameGeometry())
+            self._place_caption()
+
+    def _store_orb_spot(self, share) -> None:
+        available = self.qt.primaryScreen().availableGeometry()
+        spots = read_spots(self.config.orb_spots)
+        key = self._orb_screen_key(available)
+        if share is None:
+            spots.pop(key, None)
+        else:
+            spots[key] = share
+        self.config = dataclasses.replace(self.config, orb_spots=write_spots(spots))
+        save(self.config)
+
+    def _remember_orb_spot(self) -> None:
+        """Dropped after a drag: it comes back here next time, on this screen."""
+        if self.orb is None:
+            return
+        self._follow_orb()
+        self._store_orb_spot(spot_of(self.orb.pos(), self.qt.primaryScreen().availableGeometry()))
+        self.log("orb moved")
+
+    def put_orb_back(self) -> None:
+        """Back to the bottom centre, and the spot on this screen is forgotten."""
+        if self.orb is None:
+            return
+        self.orb.place(self.qt.primaryScreen().availableGeometry())
+        self._follow_orb()
+        self._store_orb_spot(None)
 
     def _timer(self, interval_ms: int, slot: Callable[[], None]) -> None:
         timer = QTimer()
@@ -593,6 +638,8 @@ class SpelunkingApp:
         menu = QMenu()
         menu.addAction("Open the bar").triggered.connect(lambda: self._open_bar())
         menu.addAction("Settings").triggered.connect(lambda: self._open_settings())
+        if self.orb is not None:
+            menu.addAction("Put the orb back").triggered.connect(lambda: self.put_orb_back())
         menu.addSeparator()
         menu.addAction("Quit Spelunking").triggered.connect(lambda: self.qt.quit())
         tray.setContextMenu(menu)
@@ -943,8 +990,14 @@ class SpelunkingApp:
 
     def _place_caption(self) -> None:
         """Captions sit above whichever is topmost: the text field when it shows, else the orb."""
-        above_orb = self.orb is not None and not self.bar.revealed
-        self.overlay.set_caption_anchor(self.orb.y() if above_orb else self.bar.y())
+        if self.orb is None:
+            self.overlay.set_caption_anchor(self.bar.y())
+            return
+        # Above whatever shows; below it when the orb has been put at the top of the screen.
+        shown = [self.orb.frameGeometry()] + ([self.bar.frameGeometry()] if self.bar.revealed else [])
+        top = min(r.top() for r in shown)
+        bottom = max(r.bottom() for r in shown)
+        self.overlay.set_caption_anchor(top, below=bottom)
 
     def _on_tool(self, tool: str) -> None:
         if tool in ORB_PULSE_TOOLS:
