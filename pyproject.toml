@@ -1,6 +1,6 @@
 [project]
 name = "spelunking"
-version = "0.2.0"
+version = "0.3.0"
 description = "Type or talk to a floating bar and Claude works your Mac while you steer."
 readme = "README.md"
 license = "MIT"

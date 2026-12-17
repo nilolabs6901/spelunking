@@ -28,6 +28,13 @@ stay at the Mac while it works.
    plugins, skills, hooks, connectors or memory.
 6. **Little is kept.** Screenshots and audio stay in memory. The log holds tool names and
    numbers, never what was typed, said or shown.
+7. **The microphone waits for its name.** Unless you choose otherwise, speech is acted on
+   only when it starts or ends with the name. A stop and a plain no never need it. While a
+   question waits, only a no, a stop or speech that says the name counts, so an overheard
+   "yes" approves nothing. While another app has the microphone, only the name, stop and
+   no count. The name on its own opens eight seconds for the next phrase, and a question
+   that appears closes them. Speech that is dropped is not shown, not logged and not sent
+   anywhere.
 
 ## What the design does not cover
 
@@ -49,9 +56,21 @@ password field may still be typed.
 The bar app keeps checking that it can watch your input and stops a task when it cannot.
 `spelunking --once` only checks when it starts.
 
-With the microphone on, anything it hears is taken as coming from you, whoever says it:
-another person, a video, a call. A "yes" it hears answers a question it has asked. Keep
+The microphone cannot tell voices apart. Anyone who says the name is taken as you: another
+person in the room, a video, a call on speaker. After the name on its own, the next phrase
+is taken whoever says it, and if a question was already waiting, that phrase can be its
+yes. The name counts at the end of a sentence as well as the start, so a sentence that
+merely ends with it is acted on. With "Answer to" set to Everything, all speech is acted
+on, whoever says it, and a "yes" it hears answers a question it has asked. With "Answer
+to" set to Smart, which is experimental, speech without the name is acted on when built-in
+word rules read it as a request for this Mac. The rules are wrong sometimes, more often
+where people talk about computers, files or shipping, and a how-to video is full of
+sentences that read as requests. A task that Smart started stops on a plain "no" in its
+first six seconds, before its first click or keystroke. After that it takes a stop. Keep
 the microphone off when you are not talking to it.
+
+Knowing that another app has the microphone depends on a list macOS has kept since
+version 14.2. On older versions that rule does nothing.
 
 Text on the screen is treated as information, not instructions, and Claude is told to say
 so when a page or message asks for something you did not. That is also an instruction to

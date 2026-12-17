@@ -9,9 +9,14 @@ from PySide6.QtWidgets import (
     QLineEdit, QPlainTextEdit, QRadioButton, QVBoxLayout, QWidget,
 )
 
-from ..config import Config, hotkey_error
+from ..config import Config, hotkey_error, name_error
+from ..voice.phrases import normalize
 
 SPEEDS = (("slow", "Slow"), ("normal", "Normal"), ("fast", "Fast"), ("instant", "Instant"))
+
+
+MOTIONS = (("full", "Full"), ("calm", "Calm"), ("still", "Still"))
+ANSWER_TO = (("smart", "Smart"), ("name", "Name only"), ("all", "Everything"))
 
 
 def _hint(text: str) -> QLabel:
@@ -22,7 +27,7 @@ def _hint(text: str) -> QLabel:
 
 
 class SettingsDialog(QDialog):
-    def __init__(self, config: Config, parent: QWidget | None = None) -> None:
+    def __init__(self, config: Config, judge: str = "", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._config = config
         self.setWindowTitle("Spelunking Settings")
@@ -60,6 +65,31 @@ class SettingsDialog(QDialog):
         self.usage = QCheckBox("Show usage on the bar")
         self.usage.setChecked(config.show_usage)
 
+        self.orb = QCheckBox("Show the orb when idle")
+        self.orb.setChecked(config.orb)
+        self.motion = QComboBox()
+        for key, name in MOTIONS:
+            self.motion.addItem(name, key)
+        self.motion.setCurrentIndex(max(0, self.motion.findData(config.orb_motion)))
+
+        self.answer_to = QComboBox()
+        for key, name in ANSWER_TO:
+            self.answer_to.addItem(name, key)
+        self.answer_to.setCurrentIndex(max(0, self.answer_to.findData(config.voice_addressing)))
+        self.name = QLineEdit(config.voice_name)
+        self.name_problem = QLabel("")
+        self.name_problem.setWordWrap(True)
+        self.name_problem.setStyleSheet("color: #D0342C; font-size: 11px;")
+        self.name.textChanged.connect(self._check_name)
+        self.spellings = QLineEdit(config.voice_name_spellings)
+        self.spellings_problem = QLabel("")
+        self.spellings_problem.setWordWrap(True)
+        self.spellings_problem.setStyleSheet("color: #D0342C; font-size: 11px;")
+        self.spellings.textChanged.connect(self._check_spellings)
+        self._check_spellings(config.voice_name_spellings)
+        self.quiet_on_calls = QCheckBox("Only the name while another app has the microphone")
+        self.quiet_on_calls.setChecked(config.voice_quiet_on_calls)
+
         form = QFormLayout()
         form.addRow("Standing instructions", self.instructions)
         form.addRow("", _hint("Standing guidance Spelunking follows on every task."))
@@ -73,6 +103,21 @@ class SettingsDialog(QDialog):
                               "Takes effect straight away."))
         form.addRow("Voice", self.voice)
         form.addRow("Usage", self.usage)
+        form.addRow("Orb", self.orb)
+        form.addRow("", _hint("Uses the picture at ~/.spelunking/orb.png. Takes effect the next time "
+                              "Spelunking starts."))
+        form.addRow("Motion", self.motion)
+        form.addRow("Answer to", self.answer_to)
+        uses = {"rules": " Smart uses: built-in rules."}.get(judge, f" Smart uses: {judge}." if judge else "")
+        form.addRow("", _hint("Smart also acts on speech that sounds like a request for this Mac. "
+                              "Name only acts on speech that starts or ends with the name. "
+                              "Everything acts on all speech." + uses))
+        form.addRow("Name", self.name)
+        form.addRow("", self.name_problem)
+        form.addRow("Extra spellings", self.spellings)
+        form.addRow("", self.spellings_problem)
+        form.addRow("", _hint("Other ways the speech model writes the name, separated by commas."))
+        form.addRow("", self.quiet_on_calls)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
@@ -99,11 +144,22 @@ class SettingsDialog(QDialog):
     def _check_hotkey(self, text: str) -> None:
         self.hotkey_problem.setText(hotkey_error(text.strip()) or "")
 
+    def _check_name(self, text: str) -> None:
+        self.name_problem.setText(name_error(text) or "")
+
+    def _check_spellings(self, text: str) -> None:
+        """Name the spellings that will not count, so none is ignored without a word."""
+        parts = [part.strip() for part in text.split(",") if part.strip()]
+        refused = [part for part in parts if name_error(part)]
+        self.spellings_problem.setText(
+            f"Left out: {', '.join(refused)}. A spelling follows the same rules as the name." if refused else "")
+
     def result_config(self) -> Config:
         """The settings as edited. The config passed in is left untouched."""
         hotkey = self.hotkey.text().strip().lower().replace(" ", "")
         if hotkey_error(hotkey):
             hotkey = self._config.hotkey
+        name = self._config.voice_name if name_error(self.name.text()) else normalize(self.name.text())
         return dataclasses.replace(
             self._config,
             custom_instructions=self.instructions.toPlainText().strip(),
@@ -112,4 +168,10 @@ class SettingsDialog(QDialog):
             hotkey=hotkey,
             voice_on_start=self.voice.isChecked(),
             show_usage=self.usage.isChecked(),
+            orb=self.orb.isChecked(),
+            orb_motion=self.motion.currentData(),
+            voice_addressing=self.answer_to.currentData(),
+            voice_name=name,
+            voice_name_spellings=self.spellings.text().strip(),
+            voice_quiet_on_calls=self.quiet_on_calls.isChecked(),
         )

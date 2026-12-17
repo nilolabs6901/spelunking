@@ -26,9 +26,15 @@ yourself. Spelunking has no account, no server and no telemetry of its own.
 - **It stays away from secrets.** While a password field has the keyboard it does not click
   or type at all. Claude is also told never to type a password or a card number. That second
   part is an instruction to a model, not a lock.
-- **With the microphone on, it acts on what it hears, whoever says it:** you, someone else
-  in the room, a video or a call playing on the Mac. A "yes" it hears also answers a
-  question it has asked. Keep the microphone off unless you are talking to it.
+- **With the microphone on, it waits for its name.** It acts on speech that starts or ends
+  with "Spelunking" (you can pick another name) and drops the rest. "Stop" needs no name,
+  and neither does a plain "no" to a question it asked. A "yes" does: approving takes
+  a click or the name. What it drops is not shown, not logged, and never leaves your Mac.
+- **It cannot tell voices apart.** Anyone who says the name is taken as you: someone else
+  in the room, a video, a call on speaker. After the name on its own, the next thing said
+  is taken too, whoever says it. Set "Answer to" to Everything and it acts on all it
+  hears, as versions before 0.3.0 did. Keep the microphone off unless you are talking to
+  it.
 - **It saves no screenshots or audio.** They stay in memory. Speech is transcribed on the
   Mac by whisper.cpp. Claude Code is asked to keep no prompt history for these sessions.
 - **It is kept apart from your Claude Code setup.** No plugins, skills, hooks, connectors,
@@ -147,7 +153,10 @@ the screen. Press `ctrl+alt+space`, type something small, such as "open Calculat
   back to the app you were in before Claude starts.
 - **Steer:** press the hotkey again and type a new instruction at any time. It replaces or
   adjusts the task in progress.
-- **Talk:** click the microphone. Spelunking acts when you finish a phrase.
+- **Talk:** click the microphone and say the name with what you want, first or last:
+  "Spelunking, open Safari" or "open Safari, Spelunking". Say the name on its own and the
+  next thing you start to say within eight seconds counts. See "Who the microphone
+  answers to" below.
 - **Take over:** just use the mouse or keyboard. Opening the bar counts as taking over too.
 - **Stop:** press Esc twice. You can also say "stop", or move the mouse onto the bar and
   click the red square.
@@ -155,12 +164,115 @@ the screen. Press `ctrl+alt+space`, type something small, such as "open Calculat
   reply ("yes", "ok go ahead"). A no ends what the task may do, however you put it ("no",
   "don't send it", "not yet", "wait"): nothing more is done until your next instruction, and
   saying no again changes nothing. A reply that says what to do instead, such as "ok, but
-  not to Bob", counts as no and is passed to Claude as your new instruction.
+  not to Bob", counts as no and is passed to Claude as your new instruction. By voice, a
+  yes needs the name ("Spelunking, yes") unless "Answer to" is set to Everything. A plain
+  no needs none.
 - **Settings and quit:** the sliders button in the bar, or the ring in the menu bar.
 
 While Spelunking works, the bar dims and clicks pass through it, so Claude can reach what is
 underneath. Move the mouse and the bar takes clicks again. For as long as your pointer rests
 on the bar, Spelunking waits.
+
+## The orb
+
+Spelunking can show an animated orb in place of the bar. Put a prepared picture at
+`~/.spelunking/orb.png` and start Spelunking again. The orb sits at the bottom of the
+screen. The text field opens above it when you press the hotkey or click the ball, and
+folds away six seconds after you are done with it. Only the ball takes clicks. The glow
+around it lets them through to whatever is beneath, and so does the whole orb while Claude
+works. While the settings window is open the orb steps out of its way. With no picture
+there, nothing changes and the bar shows as before.
+
+To prepare a picture, start from one of a glowing ball on a dark background and say where
+the ball is: its centre and its radius, in pixels.
+
+```
+.venv/bin/python scripts/make_orb.py picture.png --circle 960,540,380
+```
+
+This writes `orb.png` and a second picture with the circle drawn on it, so you can check
+the fit. Copy `orb.png` to `~/.spelunking/orb.png`. The picture stays yours: Spelunking
+reads the file and never copies, sends or logs it.
+
+The orb's movement and colour say what is going on. It drifts while idle, ripples with
+your voice, flares when it takes what you said, swirls faster while Claude thinks, and
+sends out a ring for each click and keystroke. It turns purple while it waits for your yes
+or no, amber while paused and red after an error. A small microphone on it means it is
+listening, with a pause mark while another app has the microphone.
+
+It redraws many times a second, which costs a little processor time for as long as it is
+on screen. Settings has Motion: Full, Calm (slower, with fewer redraws) and Still (a
+picture that only changes colour). With Reduce motion switched on in macOS it stays still,
+and nothing is drawn while the display is asleep or locked. If a picture cannot be used,
+or the file is damaged, Spelunking says why and shows the bar.
+
+## Who the microphone answers to
+
+Settings has "Answer to", with three choices. Name only is the default.
+
+| Choice | What is acted on |
+| --- | --- |
+| Name only | Speech that starts or ends with the name. |
+| Smart (experimental) | The same, and speech without the name that reads as a request for this Mac. |
+| Everything | All speech, as before 0.3.0. |
+
+In every choice but Everything:
+
+- "Stop" stops a running task without the name. Said while nothing runs, it does nothing.
+- While a question waits, only a plain no, a stop or speech with the name counts. An
+  overheard "yes", or any other sentence, neither approves nor turns the question down.
+  The question shows how to approve by voice.
+- While another app has the microphone (a call, dictation), only the name, stop and no
+  count, and the microphone button shows a pause mark. To know that, Spelunking asks macOS
+  about twice a second which apps are capturing or playing sound. The answer stays in
+  memory and is never logged. This needs macOS 14.2 or newer. On older versions the rule
+  does nothing. You can switch it off in Settings.
+
+How the name works:
+
+- It counts at the start of what is said or at the end, and nowhere in between.
+  Spelunking cannot tell a call from a mention there: "I love spelunking" is taken as
+  "I love". If the name is a word that comes up in your own talk, pick another in Settings.
+- Said on its own, it opens eight seconds. The next phrase begun in that time is taken,
+  however long it is and whoever says it, and then the eight seconds are over. The name
+  twice, or with only a greeting ("hey there, Spelunking"), is the name on its own. A
+  question that appears closes the eight seconds, so nothing overheard answers it.
+- It is matched loosely, because speech models write it in many ways. If yours writes it
+  oddly, add that spelling under Extra spellings. For the same reason Settings refuses a
+  name that is, or sounds like, a word that stops, answers or greets: "Walt" is one letter
+  from "halt". A stop or a plain no is never taken for the name. Extra spellings follow
+  the same rules, and Settings says which ones it leaves out.
+
+`spelunking --listen-test` prints what it hears and what would happen to it. It starts no
+Claude session and writes nothing.
+
+**Smart is experimental. It runs on built-in rules:** lists of words for working on a
+computer and for people talking to each other, and the names of the apps in your
+Applications folders, so that "open Figma" counts. No language model is involved and
+nothing is downloaded. For two minutes after an instruction it also takes a short
+follow-up, such as "again" or "the other one".
+
+How well it does is not settled. The rules were tuned on two thirds of a list of 300
+written phrases (`tests/data/addressing.tsv`) and measured on the rest. There they took
+32 of 36 requests, and wrongly took 2 of 112 checks of room talk, phone calls, thinking
+out loud and dictation (one phrase, checked twice). That is the best case and not a blind
+test: both parts of the list came from one author and one way of writing phrases, and
+none was recorded in a real room. An independent review then tried an earlier version of
+the rules on phrases of its own. Of talk at home it took 0 of 50. Of talk in a warehouse
+office it took 10 of 50, of a phone call 4 of 30, and of 50 requests worded its own way
+it took only 19. Words such as "site", "dock", "terminal", "go back" and "refresh" have
+needed more around them since. Those phrases were used to make that change, so they no
+longer measure it, and no fresh measurement has been made. Expect mistakes both ways, and
+more of them where people talk about computers, files or shipping. Watch it in your own
+room with `--listen-test` before you rely on it, and stay on Name only if in doubt.
+
+Two things soften a wrong yes: a task that Smart started stops on a plain "no" in its
+first six seconds, before its first click or keystroke, and Claude still asks before
+anything consequential.
+
+A how-to video says what you would say: about a third of such lines on the list were
+taken. If you play videos with Smart on, set `voice_quiet_when_playing` to `true` in the
+config file. Speech without the name is then dropped while another app plays sound.
 
 ## The usage line
 
@@ -193,31 +305,56 @@ starts again each time you start Spelunking. Turn the line off in Settings.
 | `spelunking --demo` | Tour the interface. Touches nothing, uses no Claude usage. |
 | `spelunking --selftest` | Live check of screen, pointer, takeover and Esc. No clicks, no typing. |
 | `spelunking --once "open Safari"` | Run one instruction in the terminal, without the bar. |
+| `spelunking --listen-test` | Listen and print what would be taken and why. Starts no Claude session and writes nothing. |
 | `spelunking --version` | Print the version. |
 
 Three more checks live in `scripts/`. `sdk_smoke.py` (the session and its tool isolation)
 and `calibrate.py` (click accuracy) use a stand-in screen and mouse and a little Claude
 usage. `stt_check.sh` checks speech and uses none. `render_preview.py` draws the bar and
-overlay to PNG files on any machine.
+overlay to PNG files on any machine. `make_orb.py` prepares an orb picture, `orb_stills.py`
+draws the orb in each state to one PNG, `orb_bench.py` times it, and `judge_report.py`
+prints how the built-in rules do on the list of phrases.
 
 ## Settings
 
 The settings window covers standing instructions, the model (Fast or Smart), pointer
-speed, the hotkey, whether the microphone starts on, and the usage line. Everything else
-is in `~/.spelunking/config.json`: the model names behind Fast and Smart, screenshot size
-and quality, how long Spelunking waits after you stop moving (`idle_resume_s`), the Esc
-window (`esc_window_s`) and the path to Claude Code (`claude_path`). A bad value falls back
-to its default.
+speed, the hotkey, whether the microphone starts on, the usage line, the orb and its
+motion, and the microphone: who it answers to, its name, extra spellings of the name, and
+whether it stays quiet while another app has the microphone. A name that sounds like a
+stop, a yes or a no is refused there. Everything else is in
+`~/.spelunking/config.json`: the model names behind Fast and Smart, screenshot size and
+quality, how long Spelunking waits after you stop moving (`idle_resume_s`), the Esc window
+(`esc_window_s`), the path to Claude Code (`claude_path`) and whether speech without the
+name is dropped while another app plays sound (`voice_quiet_when_playing`). A bad value
+falls back to its default.
 
 Spelunking's only files are that config file and `~/.spelunking/spelunking.log` (plus one
 older copy of the log). It also keeps a folder, `~/.spelunking/work`, that Claude Code is
-started in, and puts nothing in it. The log holds tool names, coordinates, usage figures
-and errors. It never holds what was typed, said or shown, and of what was opened only an
-app's name and a site's host name.
+started in, and puts nothing in it. It reads `~/.spelunking/orb.png` if you put one there
+and never writes it. The log holds tool names, coordinates, usage figures and errors. It
+never holds what was typed, said or shown, and of what was opened only an app's name and a
+site's host name. For speech it holds what was done with a phrase and a reason code, such
+as `voice: drop name_only`, with a count when the same line repeats, and never a word that
+was said.
 
 ## Limits
 
 - The main display only. Retina displays and more than one display are untested.
+- The orb, the name rules and the check for other apps on the microphone are new in 0.3.0.
+  They are covered by tests that run with stand-ins. What only a real Mac can show (which
+  clicks the orb takes, the check for other apps' sound, Reduce motion, a sleeping display)
+  has had very little use so far, or none.
+- Smart is experimental. Its numbers are a best case measured on written phrases (see "Who
+  the microphone answers to").
+- The name also counts at the end of a sentence, so a sentence that merely ends with it is
+  acted on.
+- Spoken commands are English: the words for stop, yes and no, a greeting before the
+  name, and all of Smart's rules. Letters outside a to z in a name are dropped, so such a
+  name matches poorly. Pick a name in plain letters.
+- The bar and the orb are windows on your screen. They are left out of the screenshots
+  Claude gets, and they do show in a screen share or a recording made by another app.
+- Without a picture at `~/.spelunking/orb.png` there is no orb. One drawn by code exists
+  and is switched off until its look is settled.
 - No spending cap and no step limit.
 - Replies are captions. Spelunking does not speak.
 - Follow-ups within five minutes share a conversation. After that a new one starts. A stop
@@ -253,6 +390,14 @@ app's name and a site's host name.
   Spelunking could not tell its own input from yours, that is a bug. Please report it.
 - **Voice is unavailable:** it needs a whisper.cpp model in `~/.whisper-models`, the
   `[voice]` extra, and Microphone permission for your terminal app.
+- **It ignores what I say:** it waits for its name unless "Answer to" is set to
+  Everything. Run `spelunking --listen-test` to see how the speech model writes the name,
+  and add that spelling under Extra spellings in Settings. The log says why a phrase was
+  dropped, for example `voice: drop name_only`.
+- **It acted on something that was not meant for it:** with "Answer to" on Smart, switch to
+  Name only. If a sentence ended with the name, pick a name that does not come up in talk.
+- **"The picture at ~/.spelunking/orb.png cannot be the orb":** the message says why. Make
+  the file with `scripts/make_orb.py`.
 - **Claude says a password field has the keyboard and there is none:** the app in front has
   Secure Keyboard Entry switched on. In Terminal it is in the Terminal menu. Switch it off,
   or click another app before you give the instruction. `spelunking --check` shows it.

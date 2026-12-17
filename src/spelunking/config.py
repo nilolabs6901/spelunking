@@ -9,8 +9,11 @@ from pathlib import Path
 
 from .keys import parse_combo
 from .speed import SPEEDS
+from .voice.attention import reserved_name
+from .voice.phrases import normalize
 
 DEFAULT_HOTKEY = "ctrl+alt+space"
+DEFAULT_NAME = "spelunking"
 
 
 @dataclass
@@ -35,6 +38,16 @@ class Config:
     caption_text_color: str = ""
     caption_background_color: str = ""
     show_usage: bool = True
+    orb: bool = True
+    orb_motion: str = "full"
+    # Who the microphone answers to: "smart" (the name, or what a judge takes for a
+    # request), "name" (only speech that starts or ends with the name), "all".
+    voice_addressing: str = "name"
+    voice_name: str = DEFAULT_NAME
+    voice_name_spellings: str = ""
+    voice_quiet_on_calls: bool = True
+    voice_quiet_when_playing: bool = False
+    voice_note_seen: bool = False
 
     @property
     def model(self) -> str:
@@ -46,6 +59,8 @@ _CHOICES = {
     "effort": {"low", "medium", "high"},
     "mouse_speed": set(SPEEDS),
     "screenshot_format": {"jpeg", "png"},
+    "orb_motion": {"full", "calm", "still"},
+    "voice_addressing": {"smart", "name", "all"},
 }
 _RANGES = {
     "idle_resume_s": (0.2, 30.0),
@@ -67,6 +82,29 @@ def hotkey_error(text: str) -> str | None:
     if not combo.mods & {"ctrl", "alt", "cmd"}:
         return "A hotkey needs ctrl, alt or cmd, or it would fire while you type."
     return None
+
+
+def name_error(text: str) -> str | None:
+    """Why a name cannot be what the microphone answers to, or None when it can."""
+    name = normalize(text)
+    letters = sum(ch.isalpha() for ch in name)
+    if any(ch.isdigit() for ch in name):
+        return "A name is letters only: the speech model writes digits in too many ways."
+    if letters < 2 or len(name) > 24:
+        return "A name is 2 to 24 letters."
+    if reserved_name(name):
+        return "That is, or sounds like, a word that stops, answers or greets. Pick another name."
+    return None
+
+
+def spellings(cfg: "Config") -> tuple[str, ...]:
+    """The extra spellings of the name, as the speech model might write them.
+
+    A spelling follows the name's own rules. One that does not is left out: "a"
+    would make every sentence that begins with "A" a call.
+    """
+    parts = (normalize(part) for part in cfg.voice_name_spellings.split(","))
+    return tuple(s for s in parts if s and name_error(s) is None)
 
 
 def _valid(name: str, default, value) -> bool:
@@ -91,6 +129,8 @@ def _valid(name: str, default, value) -> bool:
         return False
     if name in ("model_fast", "model_smart") and not value.strip():
         return False
+    if name == "voice_name" and name_error(value):
+        return False
     return True
 
 
@@ -114,6 +154,8 @@ def load(path: Path | None = None) -> Config:
             value = raw[field.name]
             if isinstance(getattr(cfg, field.name), float):
                 value = float(value)
+            if field.name == "voice_name":
+                value = normalize(value)
             setattr(cfg, field.name, value)
     return cfg
 

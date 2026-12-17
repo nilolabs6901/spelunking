@@ -710,13 +710,32 @@ def test_overlay_styling_reaches_the_real_window():
     assert not window.isVisible()  # styling never shows it
 
 
+def test_orb_styling_puts_it_between_the_overlay_and_the_bar():
+    from spelunking.mac import windows
+
+    stand_in = WidgetStandIn()
+    assert windows.style_orb(stand_in) is True
+    window = stand_in.window
+    assert window.level() == windows.ORB_LEVEL == windows.OVERLAY_LEVEL + 1
+    assert not window.ignoresMouseEvents() and not window.hidesOnDeactivate()
+    assert windows.set_click_through(stand_in, True) is True and window.ignoresMouseEvents()
+    assert not window.isVisible()
+
+
+def test_what_macos_says_about_motion_and_the_screen_is_a_plain_yes_or_no():
+    from spelunking.mac import windows
+
+    assert isinstance(windows.reduce_motion(), bool)
+    assert isinstance(windows.screen_dark(), bool)
+
+
 def test_bar_styling_and_click_through_reach_the_real_window():
     from spelunking.mac import windows
 
     stand_in = WidgetStandIn()
     assert windows.style_bar(stand_in) is True
     window = stand_in.window
-    assert window.level() == windows.BAR_LEVEL == windows.OVERLAY_LEVEL + 1
+    assert window.level() == windows.BAR_LEVEL == windows.OVERLAY_LEVEL + 2
     assert not window.ignoresMouseEvents()
     assert windows.set_click_through(stand_in, True) is True and window.ignoresMouseEvents()
     assert windows.set_click_through(stand_in, False) is True and not window.ignoresMouseEvents()

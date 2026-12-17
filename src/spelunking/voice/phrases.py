@@ -35,6 +35,9 @@ _NO = {
     "leave it", "leave it alone", "leave it be", "leave it as it is", "leave that",
 }
 _LONGEST_NO = max(len(phrase.split(" ")) for phrase in _NO)
+# Everything that stops a task or answers a question. A name the microphone
+# answers to must not be one of these, or sound like one.
+COMMAND_PHRASES = frozenset(STOP_PHRASES | _YES | _NO)
 # "Don't send it", "do not delete that": a no to the very thing that was asked about.
 _IT = {"it", "that", "this", "them", "those", "these", "anything"}
 # Words people put around a no without asking for anything.

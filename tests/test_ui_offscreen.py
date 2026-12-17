@@ -497,3 +497,116 @@ def test_settings_use_their_own_wording(app):
     assert dialog.windowTitle() == "Spelunking Settings"
     assert any(text.endswith("is slower and costs more.") for text in labels)
     assert not any("your plan" in text for text in labels)
+
+
+def test_settings_carry_the_orb_and_voice_choices(app):
+    from spelunking.ui.settings import SettingsDialog
+
+    dialog = SettingsDialog(Config())
+    assert dialog.orb.isChecked() and dialog.motion.currentData() == "full"
+    assert dialog.answer_to.currentData() == "name" and dialog.quiet_on_calls.isChecked()
+    dialog.orb.setChecked(False)
+    dialog.motion.setCurrentIndex(dialog.motion.findData("still"))
+    dialog.answer_to.setCurrentIndex(dialog.answer_to.findData("smart"))
+    dialog.name.setText("Jarvis")
+    dialog.spellings.setText("jarvis, jervis")
+    dialog.quiet_on_calls.setChecked(False)
+    out = dialog.result_config()
+    assert (out.orb, out.orb_motion, out.voice_addressing) == (False, "still", "smart")
+    assert (out.voice_name, out.voice_name_spellings, out.voice_quiet_on_calls) == ("jarvis", "jarvis, jervis", False)
+
+
+def test_a_bad_name_is_not_saved_and_says_why(app):
+    from spelunking.ui.settings import SettingsDialog
+
+    dialog = SettingsDialog(Config(voice_name="jarvis"))
+    dialog.name.setText("x")
+    assert dialog.name_problem.text() and dialog.result_config().voice_name == "jarvis"
+
+
+def test_the_bar_sits_higher_when_the_orb_is_under_it(app):
+    from spelunking.ui.bar import ORB_LIFT, bar_position
+
+    area, size = QtCore.QRect(0, 0, 1920, 1080), QtCore.QSize(600, 56)
+    assert ORB_LIFT == 163
+    assert bar_position(area, size) == QtCore.QPoint(660, 1080 - 104 - 56)
+    assert bar_position(area, size, lift=ORB_LIFT) == QtCore.QPoint(660, 1080 - 104 - 163 - 56)
+
+
+def test_glass_is_off_until_asked_for(app):
+    bar = make_bar()
+    r, g, b = rgb(bar.render_image(), 450, 8)
+    assert abs(b - r) <= 6
+    bar.set_glass(True)
+    r, g, b = rgb(bar.render_image(), 450, 8)
+    assert b > r + 15
+
+
+def test_reveal_folds_without_hiding_the_window(app):
+    bar = make_bar()
+    bar.show()
+    got = record(bar.shown_changed)
+    bar.reveal(False, animate=False)
+    assert bar.isVisible() and bar.revealed is False and bar.windowOpacity() == 0.0
+    bar.set_base_opacity(0.62)
+    bar.reveal(True, animate=False)
+    assert bar.revealed is True and abs(bar.windowOpacity() - 0.62) < 0.01
+    assert got == [False, True]
+
+
+def test_asking_for_the_bar_during_the_fade_out_ends_shown(app):       # Review Focus 5
+    import time
+
+    bar = make_bar()
+    bar.show()
+    bar.reveal(False, animate=True)
+    bar.focus_input()
+    end = time.monotonic() + 0.4
+    while time.monotonic() < end:
+        QtWidgets.QApplication.processEvents()
+    assert bar.revealed is True and bar.windowOpacity() == 1.0
+
+
+def test_the_voice_hint_shows_inside_the_question_only(app):
+    bar = make_bar()
+    bar.set_voice_hint('Say "Spelunking, yes", or click Approve.')
+    assert bar.confirm_hint.text() == 'Say "Spelunking, yes", or click Approve.'
+    assert bar.confirm_hint.parent() is bar.confirm_panel and bar.confirm_panel.isHidden()
+    bar.show_confirm("Send it?")
+    assert not bar.confirm_hint.isHidden()
+    bar.set_voice_hint("")
+    assert bar.confirm_hint.isHidden() and bar.confirm_hint.text() == ""
+
+
+def test_the_microphone_button_shows_when_it_is_yielding(app):
+    bar = make_bar()
+    bar.set_mic(True)
+    before = bar.mic_button.grab().toImage()
+    bar.set_mic_yielding(True, "Another app has the microphone (us.zoom.xos). Say the name first.")
+    assert bar.mic_button.paused is True
+    assert bar.mic_button.toolTip() == "Another app has the microphone (us.zoom.xos). Say the name first."
+    assert bar.mic_button.grab().toImage() != before
+    bar.set_mic_yielding(False)
+    assert bar.mic_button.paused is False and bar.mic_button.toolTip() == "Microphone"
+    assert bar.mic_button.grab().toImage() == before
+
+
+def test_settings_say_which_judge_smart_uses(app):
+    from spelunking.ui.settings import SettingsDialog
+
+    def hints(dialog):
+        return [label.text() for label in dialog.findChildren(QtWidgets.QLabel)]
+
+    assert any(text.endswith("Smart uses: built-in rules.") for text in hints(SettingsDialog(Config(), judge="rules")))
+    assert not any("Smart uses" in text for text in hints(SettingsDialog(Config())))
+
+
+def test_settings_say_which_extra_spellings_will_not_count(app):
+    from spelunking.ui.settings import SettingsDialog
+
+    dialog = SettingsDialog(Config(voice_name="jarvis"))
+    assert dialog.spellings_problem.text() == ""
+    dialog.spellings.setText("jervis, a, stop")
+    assert dialog.spellings_problem.text() == "Left out: a, stop. A spelling follows the same rules as the name."
+    dialog.spellings.setText("jervis, jarvi")
+    assert dialog.spellings_problem.text() == ""

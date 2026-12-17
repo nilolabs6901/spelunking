@@ -1,0 +1,185 @@
+"""Whether a heard phrase is meant for Spelunking, and what happens to it.
+
+Pure rules, no I/O. The app describes the moment as a `Scene`; `decide` answers
+with a `Verdict`. Only what the rules cannot settle goes on to a judge, and a
+judge never gets to approve anything: while a question waits, the rules alone
+decide.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Iterable
+
+from .phrases import COMMAND_PHRASES, clean_transcript, is_plain_no, is_stop_phrase, normalize, parse_yes_no
+
+EARLY_NO_S = 6.0   # after the judge started a task, how long a plain no stops it
+AWAKE_S = 8.0      # after the name on its own, how long the next phrase counts as meant for it
+RECENT_S = 120.0   # how long the last instruction is told to the judge
+_GREETINGS = frozenset({"hey", "ok", "okay", "hi", "hello", "yo"})
+# Said to get attention. Beside the name they ask for nothing: "hey there" is not an instruction.
+_CALLING = frozenset({"hey", "hi", "hello", "yo", "there"})
+_EDGE_PUNCTUATION = " ,.;:!?-"
+
+
+@dataclass(frozen=True)
+class Heard:
+    """One phrase from the microphone, with when it was spoken (monotonic seconds)."""
+
+    text: str
+    started: float
+    ended: float
+
+
+@dataclass(frozen=True)
+class Scene:
+    """What is true at the moment a phrase is weighed."""
+
+    mode: str                       # "smart", "name" or "all"
+    task_running: bool              # starting, thinking, acting or paused
+    question: bool                  # a question waits for yes or no
+    awake: bool                     # the name was just said on its own
+    others_on_mic: bool             # another app had the microphone while the phrase was spoken
+    others_playing: bool            # this Mac was playing sound while the phrase was spoken
+    judge_start_age: float | None   # seconds since the judge started a task that has not clicked or typed yet
+
+
+@dataclass(frozen=True)
+class Verdict:
+    action: str        # "pass", "wake", "stop", "judge" or "drop"
+    text: str = ""     # what goes on, with the name taken off
+    reason: str = ""   # a code for the log; never the words
+
+
+def is_instruction(text: str) -> bool:
+    """Whether taken speech is something to do, and not an answer or a stop."""
+    return parse_yes_no(text) is None and not is_stop_phrase(text)
+
+
+def _distance(a: str, b: str) -> int:
+    """How many letters must be added, removed or swapped to turn a into b."""
+    previous = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        current = [i]
+        for j, cb in enumerate(b, 1):
+            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (ca != cb)))
+        previous = current
+    return previous[-1]
+
+
+def _close(word: str, target: str) -> bool:
+    """The speech model's spelling of a name is forgiven a little: more for a long name."""
+    limit = 2 if len(target) >= 7 else 1 if len(target) >= 4 else 0
+    if abs(len(word) - len(target)) > limit:
+        return False
+    return _distance(word, target) <= limit
+
+
+def reserved_name(name: str) -> bool:
+    """Whether a name is, or would be heard as, a word that stops, answers or greets.
+
+    The speech model's spelling of a name is forgiven a letter or two. "Walt"
+    is one letter from "halt": with that name a stop could not be told from a
+    call, so such a name is refused when it is chosen.
+    """
+    said = normalize(name)
+    target = said.replace(" ", "")
+    if not target:
+        return False
+    return said in _GREETINGS or any(_close(phrase.replace(" ", ""), target) for phrase in COMMAND_PHRASES)
+
+
+def _calls_only(plain: list[str], named) -> bool:
+    """Whether these words are only greetings and the name again: nothing was asked."""
+    at = 0
+    while at < len(plain):
+        if not plain[at] or plain[at] in _CALLING:
+            at += 1
+            continue
+        for count in (1, 2, 3):
+            if at + count <= len(plain) and named(plain[at:at + count]):
+                at += count
+                break
+        else:
+            return False
+    return True
+
+
+def _rest(words: list[str]) -> str:
+    return " ".join(words).strip(_EDGE_PUNCTUATION)
+
+
+def match_name(text: str, name: str, spellings: Iterable[str] = ()) -> tuple[bool, str]:
+    """Whether the phrase starts or ends with the name, and the phrase without it.
+
+    The name may follow one greeting word, and the speech model may have split
+    it over up to three words. The rest keeps its own capitals; "" means the
+    name was all there was: alone, said twice, or with only a greeting.
+    """
+    words = (text or "").split()
+    plain = [normalize(word).replace(" ", "") for word in words]
+    targets = [t for t in (normalize(n).replace(" ", "") for n in (name, *spellings)) if t]
+    if not targets or not any(plain):
+        return False, ""
+
+    def named(chunk: list[str]) -> bool:
+        joined = "".join(chunk)
+        return bool(joined) and any(_close(joined, target) for target in targets)
+
+    def left(lo: int, hi: int) -> str:
+        rest = _rest(words[lo:hi])
+        if rest and not is_stop_phrase(rest) and not is_plain_no(rest) and _calls_only(plain[lo:hi], named):
+            return ""
+        return rest
+
+    start = 0
+    while start < len(plain) and not plain[start]:
+        start += 1
+    after_greeting = start + 1 if plain[start] in _GREETINGS else start
+    for begin in dict.fromkeys((start, after_greeting)):
+        for count in (1, 2, 3):
+            if begin + count > len(plain):
+                break
+            if named(plain[begin:begin + count]):
+                return True, left(begin + count, len(words))
+    for count in (1, 2, 3):
+        if count > len(plain):
+            break
+        if named(plain[len(plain) - count:]):
+            return True, left(0, len(words) - count)
+    return False, ""
+
+
+def decide(text: str, scene: Scene, name: str, spellings: Iterable[str] = ()) -> Verdict:
+    """What happens to one heard phrase."""
+    said = clean_transcript(text)
+    if not said:
+        return Verdict("drop", reason="empty")
+    if scene.mode == "all":
+        return Verdict("pass", said, "all")
+    # A stop or a plain no is never the name, however close a chosen name comes to one.
+    stop, no = is_stop_phrase(said), is_plain_no(said)
+    addressed, rest = (False, "") if stop or no else match_name(said, name, spellings)
+    if addressed:
+        return Verdict("pass", rest, "name") if rest else Verdict("wake", reason="name")
+    if scene.awake:
+        return Verdict("pass", said, "awake")
+    # From here on nobody said the name. Stopping and saying no stay that easy;
+    # everything else has to earn its way.
+    if stop:
+        if scene.task_running or scene.question:
+            return Verdict("pass", said, "stop")
+        return Verdict("drop", reason="idle_stop")
+    if scene.question:
+        # Approving takes a click or the name. An overheard sentence must not
+        # turn the question down either: only a plain no does.
+        return Verdict("pass", said, "no") if no else Verdict("drop", reason="question")
+    if scene.judge_start_age is not None and scene.judge_start_age < EARLY_NO_S and no:
+        return Verdict("stop", reason="early_no")
+    if scene.others_on_mic:
+        return Verdict("drop", reason="call")
+    if scene.others_playing:
+        return Verdict("drop", reason="playing")
+    if scene.mode != "smart":
+        return Verdict("drop", reason="name_only")
+    return Verdict("judge", said)

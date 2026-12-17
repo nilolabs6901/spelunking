@@ -5,8 +5,9 @@ holding, the layout, and how to run the tests.
 
 Two things first, because getting them wrong touches a person's machine:
 
-- Never start `spelunking`, `spelunking --demo`, `spelunking --selftest` or
-  `spelunking --once` unless the person is at the Mac and asked for it.
+- Never start `spelunking`, `spelunking --demo`, `spelunking --selftest`,
+  `spelunking --once` or `spelunking --listen-test` unless the person is at the Mac and
+  asked for it.
 - Never call an Accessibility function, create an event tap, capture the screen, request a
   macOS permission or post an input event from a remote or unattended session.
 

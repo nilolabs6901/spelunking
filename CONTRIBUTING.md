@@ -30,8 +30,9 @@ They put a dialog on someone's screen or move their machine:
   the plain check can raise the system warning dialog. Use `mac/perms.py`, which is silent.
 - Create an event tap, capture the screen, call a `CGRequest...Access` function, or post
   any event. A fixture in `tests/mac` turns each of these into a test failure on purpose.
-- Start `spelunking`, `spelunking --demo`, `spelunking --selftest` or `spelunking --once`
-  unless the person is at the Mac and asked for it.
+- Start `spelunking`, `spelunking --demo`, `spelunking --selftest`, `spelunking --once` or
+  `spelunking --listen-test` unless the person is at the Mac and asked for it. The listen
+  test opens the microphone, and macOS may ask for permission.
 - Start a real Claude session from a test. A test that builds the real session object
   hands it a stand-in client (`tests/sdk_fakes.py`) or calls `forbid_real_sessions` from
   `tests/fakes.py`.
@@ -101,6 +102,52 @@ They put a dialog on someone's screen or move their machine:
   user's.
 - **On a real Mac the app does not act without the tap running.** No tap means it could
   not yield to the user or see Esc.
+- **Speech that is dropped is never logged, shown or sent.** The rules in
+  `voice/attention.py` decide what happens to a phrase. A phrase they drop goes nowhere: no
+  caption, no Claude session, no file. A voice log line holds an action and a reason code
+  (`voice: drop name_only`) and a count for a run of the same line, never a word that was
+  said, and never the name of another app.
+- **A model's guess never approves.** While a question waits, `decide` passes only a plain
+  no, a stop phrase or speech that says the name, and the judge is not asked. A judge's
+  yes is weighed by the rules once more before anything is sent
+  (`SpelunkingApp._on_judged`), with the stop count from when the phrase was heard. A
+  spoken stop or no does not move that count, so it clears what is still with the judge
+  itself (`_drop_waiting`). A phrase weighed a second time never counts as said after the
+  name. Never let a judge, built-in or a model, answer a question or outrank a stop. A
+  judge that hangs must not gather a line: `_JudgeThread.ask` refuses past `JUDGE_LINE`.
+- **A stop or a no is never the name.** `decide` weighs a stop phrase and a plain no
+  before it looks for the name, and `reserved_name` keeps Settings from accepting a name
+  or a spelling within a letter of one. Both halves are needed: the match is loose.
+- **The eight seconds run on the microphone's own times.** They start when the name
+  stopped being spoken (`Heard.ended`, read before transcription) and a phrase is in time
+  when it began before they ran out (`Heard.started`). Never count them from when a
+  transcript arrived: the speech model takes as long as it likes. One taken phrase ends
+  them, and so does a question that appears.
+- **Rules are tuned on the `dev` rows only.** `tests/data/addressing.tsv` marks each phrase
+  `dev` or `held`. Change `RulesJudge` against `dev` rows; run `held` rows only to measure.
+  `scripts/judge_report.py --misses` prints `dev` rows and never a `held` one. If the held
+  numbers fail the bar in `tests/test_judge.py`, move the misjudged rows to `dev` and write
+  new held rows before tuning again. `test_the_rules_keep_their_numbers_on_the_rows_they_are_tuned_on`
+  holds the `dev` numbers. The held rows are not a blind test (same author, same way of
+  writing phrases), and the README says so: keep it saying so, with the numbers as they
+  are after your change.
+- **Every window of the app stays out of the screenshots.** The orb is a window of its
+  own. Its id goes into `Backends.exclude_ids` with the bar's and the overlay's
+  (`shell.style(bar, overlay, orb)`), or Claude would see the orb and click on it. A new
+  window needs the same.
+- **The orb never holds the app up.** Frames are drawn on their own thread and never
+  queue. If drawing fails, the orb closes, the bar shows as it did before, and the log
+  gets one line with the error's name. The same holds at the start: `load_texture` turns
+  every error from a damaged file into words, and `_build_orb` falls back to the bar when
+  the window cannot be built.
+- **The orb takes clicks only on the ball.** A window takes clicks over its whole frame
+  or not at all, and the orb's frame is a square that floats above every app. So it lets
+  clicks through unless the pointer is on the ball (`SpelunkingApp._watch_orb`), and
+  always while Claude works or the settings window is open.
+- **The orb's picture is the user's file.** The app reads `~/.spelunking/orb.png` and never
+  copies, uploads or logs it. Tests use the disc that `tests/orb_fixtures.py` draws. Do not
+  add artwork to the repository. The orb drawn by code (`builtin_texture`) stays switched
+  off (`BUILTIN_ORB_READY`) until its look is settled.
 - **Wording.** User-facing text is plain and short. No em dashes, in the interface, the
   prompt, the docs or log lines.
 
@@ -119,20 +166,24 @@ src/spelunking/
   usage.py                                 what a task used, and the line on the bar
   agent_thread.py log.py messages.py       plumbing
   check.py selftest.py headless.py demo.py cli.py app.py
-  voice/   phrases, VAD, whisper.cpp transcriber, microphone
-  mac/     Quartz input, capture, event tap, AppKit windows, permissions
-  ui/      bar, overlay, settings, bridge (Qt signals), theme
+  voice/   phrases, VAD, whisper.cpp transcriber, microphone, attention (the rules for
+           speech), judge, micwatch (who else uses audio), listen_test
+  mac/     Quartz input, capture, event tap, AppKit windows, permissions, micuse (Core Audio)
+  ui/      bar, orb, orb_render, orb_texture, fold, overlay, settings, bridge (Qt signals), theme
 tests/       runs anywhere; UI tests use Qt's offscreen platform
+tests/data/  addressing.tsv, the phrases judges are measured on
 tests/mac/   Mac only; posts nothing, shows nothing
-scripts/     sdk_smoke.py, calibrate.py, stt_check.sh, render_preview.py
+scripts/     sdk_smoke.py, calibrate.py, stt_check.sh, render_preview.py, make_orb.py,
+             orb_stills.py, orb_bench.py, judge_report.py
 ```
 
 Pure logic imports no Qt, no pyobjc and no SDK at import time, so it tests anywhere.
 `spelunking/mac` and `spelunking/ui` are imported lazily.
 
 Threads: Qt on the main thread; sessions, Claude and tools on the agent thread
-(`AgentThread`); blocking mouse and capture calls in worker threads; the tap and the
-microphone on their own threads. Other threads reach widgets only through Qt signals
+(`AgentThread`); blocking mouse and capture calls in worker threads; the tap, the
+microphone, the orb's frames, the judge and the watch for other apps' audio each on a
+thread of their own. Other threads reach widgets only through Qt signals
 (`ui/bridge.py`, `app._Signals`). `Gate` and `SessionManager.hold/release/user_active/kill`
 are safe from any thread.
 
