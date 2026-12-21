@@ -39,7 +39,10 @@ stay at the Mac while it works.
    acted on without the name. The keyboard watcher sees that key go down and up. It still
    only listens, and it never sees what the key types. For 20 seconds after a command is
    taken (Keep listening in Settings; 0 switches it off), the next command needs no name
-   either, and those seconds wait while a task runs. A yes still needs the name.
+   either, and those seconds wait while a task runs. What is said then has to read as one to
+   built-in word rules, except that after a question from Claude one short answer goes
+   through as it is. It stops renewing itself three minutes after the name was last used. A
+   yes still needs the name.
 
 ## What the design does not cover
 
@@ -64,8 +67,9 @@ The bar app keeps checking that it can watch your input and stops a task when it
 The microphone cannot tell voices apart. Anyone who says the name is taken as you: another
 person in the room, a video, a call on speaker. After the name on its own, the next phrase
 is taken whoever says it, and if a question was already waiting, that phrase can be its
-yes. The name counts at the end of a sentence as well as the start, so a sentence that
-merely ends with it is acted on. With "Answer to" set to Everything, all speech is acted
+yes. The name counts at the end of a sentence as well as the start. Sentences that are
+plainly about it are left alone, but one that merely ends with it can still be acted on. In
+the seconds after a command, a sentence that sounds like the next one is taken too. With "Answer to" set to Everything, all speech is acted
 on, whoever says it, and a "yes" it hears answers a question it has asked. With "Answer
 to" set to Smart, which is experimental, speech without the name is acted on when built-in
 word rules read it as a request for this Mac. The rules are wrong sometimes, more often

@@ -1,6 +1,7 @@
 """The whole app wired together, with stand-in backends and no display."""
 
 import asyncio
+import dataclasses
 import os
 import threading
 import time
@@ -1606,7 +1607,7 @@ def test_the_orb_steps_aside_while_settings_is_open(qt, monkeypatch):
     monkeypatch.setattr(app_module, "SettingsDialog", FakeDialog)
     app, typer, where = app_with_pointer(picture=True)
     try:
-        where["pos"] = app.orb.frameGeometry().center()
+        where["pos"] = app.orb.ball().center().toPoint()
         assert pump(lambda: app.test_shell.orb_click_through[-1:] == [False])
         app._open_settings()
         assert seen == {"opacity": 0.0, "through": True}     # the dialog's lower rows are under it
@@ -1621,11 +1622,11 @@ def test_the_orb_takes_clicks_only_while_the_pointer_is_on_it(qt):
     try:
         through = app.test_shell.orb_click_through
         assert pump(lambda: through[-1:] == [True])          # the pointer is elsewhere: clicks go beneath
-        where["pos"] = app.orb.frameGeometry().center()
+        where["pos"] = app.orb.ball().center().toPoint()
         assert pump(lambda: through[-1] is False)            # on the orb: it takes the click
         where["pos"] = app.orb.frameGeometry().topLeft() + QtCore.QPoint(6, 6)
         assert pump(lambda: through[-1] is True)             # a corner of its square is not the orb
-        where["pos"] = app.orb.frameGeometry().center()
+        where["pos"] = app.orb.ball().center().toPoint()
         assert pump(lambda: through[-1] is False)
         submit(app, "go")
         assert pump(lambda: app.shown_state == "acting")
@@ -1788,7 +1789,7 @@ def test_after_a_command_the_next_one_needs_no_name(qt):
         clock.t += 15
         hear(app, "scroll down")
         assert pump(lambda: sent(app) == ["open the report", "scroll down"])
-        assert "voice: pass follow" in voice_lines()
+        assert any(line.startswith("voice: follow yes") for line in voice_lines())
     finally:
         app.shutdown()
 
@@ -1947,4 +1948,183 @@ def test_the_second_look_asks_about_the_time_up_to_now(qt):
         assert len(asked) == 2 and asked[1][0] == asked[0][0] and asked[1][1] > asked[0][1]
     finally:
         hold.set()
+        app.shutdown()
+
+
+# -- the conversation window weighs what it hears --
+
+def in_conversation(app, text="open the report"):
+    """Say the name with a command, and wait until it is done and the window is open."""
+    hear(app, f"Spelunking, {text}")
+    assert pump(lambda: text in sent(app))
+    assert pump(lambda: app.shown_state not in ("starting", "thinking", "acting"))
+    app._refresh_state()
+
+
+def test_room_talk_in_the_window_is_dropped_and_does_not_keep_it_open(qt):
+    app = voice_app(picture=True)
+    try:
+        app._clock = clock = FakeClock()
+        in_conversation(app)
+        for talk in ("Yeah, I think so too.", "Did you get lunch yet?", "Put it on the counter."):
+            clock.t += 6
+            hear(app, talk)
+            quiet(app, 0.1)
+        assert sent(app) == ["open the report"]
+        clock.t += 3                                       # 21 s since the command: the talk renewed nothing
+        app._refresh_state()
+        assert not app.orb._awake
+        assert any(line.startswith("voice: follow no") for line in voice_lines())
+    finally:
+        app.shutdown()
+
+
+def test_the_window_cannot_renew_itself_forever(qt):
+    app = voice_app()
+    try:
+        app._clock = clock = FakeClock()
+        in_conversation(app)
+        taken = 1
+        for _ in range(30):                                # a command every 10 s for five minutes
+            clock.t += 10
+            hear(app, "scroll down")
+            quiet(app, 0.05)
+            app._refresh_state()
+        taken = len(sent(app))
+        assert 15 <= taken <= 22                           # about three minutes, then it wants the name again
+        in_conversation(app, "open mail")
+        clock.t += 5
+        hear(app, "scroll up")
+        assert pump(lambda: sent(app)[-1] == "scroll up")
+    finally:
+        app.shutdown()
+
+
+def test_one_short_answer_goes_through_when_it_asked_but_not_a_second(qt):
+    asks = [("say", {"text": "Which account do you mean?"})]
+    app = voice_app(script={"open the report": asks, "the work one": asks})
+    try:
+        app._clock = clock = FakeClock()
+        in_conversation(app)
+        clock.t += 3
+        hear(app, "the work one")
+        assert pump(lambda: sent(app) == ["open the report", "the work one"])
+        assert pump(lambda: app.shown_state not in ("starting", "thinking", "acting"))
+        app._refresh_state()
+        clock.t += 3
+        hear(app, "sounds about right to me")              # it asked again, but nobody has called it since
+        quiet(app)
+        assert sent(app) == ["open the report", "the work one"]
+    finally:
+        app.shutdown()
+
+
+def test_a_stop_while_a_follow_up_is_weighed_wins(qt):
+    hold = threading.Event()
+    app = voice_app()
+    try:
+        app._clock = clock = FakeClock()
+        in_conversation(app)
+        app.judge = FakeJudge(True, hold)
+        clock.t += 2
+        hear(app, "scroll down")
+        assert pump(lambda: len(app.judge.asked) == 1) and app.judge.asked[0].following
+        app.stop()
+        hold.set()
+        quiet(app)
+        assert "scroll down" not in sent(app)
+    finally:
+        hold.set()
+        app.shutdown()
+
+
+def test_a_cancelled_hold_says_so_in_the_log(qt):
+    app = voice_app()
+    try:
+        app._make_mic = lambda: FakeMic()
+        app._talk("down")
+        app._talk("cancel")
+        assert voice_lines()[-2:] == ["voice: talk", "voice: talk cancelled"]
+    finally:
+        app.shutdown()
+
+
+# -- small while it waits --
+
+def test_the_orb_rests_small_and_grows_when_it_is_used(qt):
+    app = voice_app(picture=True, orb_motion="still")
+    try:
+        clock = FakeClock()
+        clock.t = time.monotonic()
+        app._clock = app.orb._clock = clock
+        assert app.orb.scale == 1.0                        # the field shows at the start, and the orb with it
+        fold_now(app)
+        clock.t += 5
+        app.orb._resize()
+        assert app.orb.scale < 0.5
+        app.toggle_bar()                                   # the text field opens
+        app._refresh_state()
+        assert app.orb.scale == 1.0
+        app.fold.dismiss()
+        app.bar.input.clearFocus()
+        app._refresh_state()
+        clock.t += 5
+        app.orb._resize()
+        assert app.orb.scale < 0.5
+        hear(app, "Spelunking.")                           # called: awake
+        assert app.orb.scale == 1.0
+    finally:
+        app.shutdown()
+
+
+def test_the_orb_keeps_its_size_when_the_setting_is_off(qt):
+    app = make_app(picture=True, config=Config(orb_small_when_idle=False))
+    try:
+        fold_now(app)
+        assert not pump(lambda: app.orb.scale != 1.0, timeout=2.5)
+        app.config = dataclasses.replace(app.config, orb_small_when_idle=True)
+        app._watch_screen()
+        assert pump(lambda: app.orb.scale < 0.5, timeout=6)
+    finally:
+        app.shutdown()
+
+
+def test_the_orbs_spot_is_kept_by_the_whole_screen_not_by_what_the_dock_leaves(qt):
+    from spelunking.config import load
+    from spelunking.ui.orb_spot import read_spots, screen_key
+
+    app = make_app(picture=True)
+    try:
+        screen = app.qt.primaryScreen()
+        name, full = screen.name(), screen.geometry()
+        old = f"{screen_key(name, full).rsplit('x', 1)[0]}x{full.height() - 91}"
+        app.config = dataclasses.replace(app.config, orb_spots=f"{old}=0.25,0.5")
+        assert app._saved_orb_spot(screen.availableGeometry()) is not None
+        app.orb.dropped.emit()
+        assert list(read_spots(load().orb_spots)) == [screen_key(name, full)]
+    finally:
+        app.shutdown()
+
+
+def test_time_spent_working_does_not_count_against_the_window(qt):
+    app = voice_app(script={"open the report": [("wait", {"seconds": 1.0})]}, sleep=asyncio.sleep)
+    try:
+        app._clock = clock = FakeClock()
+        hear(app, "Spelunking, open the report")
+        assert pump(lambda: app.shown_state == "acting")
+        app._refresh_state()
+        clock.t += 400                                     # a long task
+        app._refresh_state()
+        assert pump(lambda: app.shown_state not in ("starting", "thinking", "acting"))
+        app._refresh_state()
+        clock.t += 5
+        hear(app, "scroll down")
+        assert pump(lambda: sent(app)[-1] == "scroll down")
+        assert pump(lambda: app.shown_state not in ("starting", "thinking", "acting"))
+        app._refresh_state()
+        clock.t += 200                                     # but a long silence after it does
+        hear(app, "scroll down")
+        quiet(app)
+        assert sent(app).count("scroll down") == 1
+    finally:
         app.shutdown()

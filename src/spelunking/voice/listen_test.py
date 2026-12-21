@@ -15,7 +15,7 @@ import time
 from typing import Callable, Iterable, Iterator
 
 from ..config import Config, home, spellings
-from .attention import AWAKE_S, RECENT_S, Heard, Scene, decide, is_instruction
+from .attention import AWAKE_S, FOLLOW_LIMIT_S, RECENT_S, Heard, Scene, decide, is_instruction
 from .judge import Asked, Judge, installed_app_names, pick_judge
 
 _MODES = {"smart": "Smart", "name": "Name only", "all": "Everything"}
@@ -26,9 +26,11 @@ def run(config: Config, phrases: Iterable[Heard], judge: Judge, watch, out: Call
 
     Nothing is running while it listens, so there is never a task or a question.
     The eight seconds after the name on its own run from the end of that phrase
-    to the start of the next one, as in the app.
+    to the start of the next one, as in the app. The conversation window (Keep
+    listening) opens when something is taken, as if each task were done at once.
     """
-    awake_until = 0.0
+    awake_until = follow_until = 0.0
+    called_at = float("-inf")
     last: tuple[str, float] | None = None
     for heard in phrases:
         on_mic = playing = False
@@ -38,7 +40,7 @@ def run(config: Config, phrases: Iterable[Heard], judge: Judge, watch, out: Call
             playing = sounding and config.voice_quiet_when_playing
         scene = Scene(mode=config.voice_addressing, task_running=False, question=False,
                       awake=heard.started < awake_until, others_on_mic=on_mic, others_playing=playing,
-                      judge_start_age=None)
+                      judge_start_age=None, following=heard.started < follow_until)
         verdict = decide(heard.text, scene, config.voice_name, spellings(config))
         said = f'heard: "{heard.text}"  ->  '
         if verdict.action == "wake":
@@ -46,19 +48,28 @@ def run(config: Config, phrases: Iterable[Heard], judge: Judge, watch, out: Call
             out(said + "woke (name)")
         elif verdict.action == "pass":
             awake_until = 0.0
+            if verdict.reason in ("name", "awake", "held"):
+                called_at, follow_until = heard.ended, heard.ended + config.keep_listening_s
             if is_instruction(verdict.text):
                 last = (verdict.text, heard.ended)
             out(said + f'taken: "{verdict.text}" ({verdict.reason})')
         elif verdict.action == "judge":
             earlier = last[0] if last is not None and heard.ended - last[1] < RECENT_S else ""
             started = time.perf_counter()
-            answer = judge.is_request(Asked(verdict.text, False, earlier))
+            following = verdict.reason == "follow"
+            answer = judge.is_request(Asked(verdict.text, False, earlier, following))
             took_ms = int((time.perf_counter() - started) * 1000)
+            kind = "still listening, " if following else ""
             if answer is True:
                 last = (verdict.text, heard.ended)
-                out(said + f"judge yes, taken ({took_ms} ms)")
+                if following and heard.ended - called_at < FOLLOW_LIMIT_S:
+                    follow_until = heard.ended + config.keep_listening_s
+                out(said + f"{kind}judge yes, taken ({took_ms} ms)")
             else:
-                out(said + f"judge no, dropped ({took_ms} ms)")
+                out(said + f"{kind}judge no, dropped ({took_ms} ms)")
+        elif verdict.action == "close":
+            follow_until = 0.0
+            out(said + "stopped listening (close)")
         else:
             out(said + f"dropped ({verdict.reason})")
     return 0

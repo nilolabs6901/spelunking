@@ -136,8 +136,16 @@ def test_what_is_said_while_the_talk_key_is_held_needs_no_name():
 FOLLOWING = dataclasses.replace(IDLE, following=True)
 
 
-def test_in_the_window_a_command_needs_no_name():
-    assert decide("Now open Safari.", FOLLOWING, "bill") == Verdict("pass", "Now open Safari.", "follow")
+def test_in_the_window_what_is_said_without_the_name_is_weighed_not_taken():
+    assert decide("Now open Safari.", FOLLOWING, "bill") == Verdict("judge", "Now open Safari.", "follow")
+
+
+def test_an_answer_to_what_it_asked_goes_through_when_it_is_short():
+    answering = dataclasses.replace(FOLLOWING, answering=True)
+    assert decide("The work one.", answering, "bill") == Verdict("pass", "The work one.", "answer")
+    long = "So anyway I was telling her that the whole thing got moved to next week again."
+    assert decide(long, answering, "bill") == Verdict("judge", long, "follow")
+    assert decide("The work one.", dataclasses.replace(IDLE, answering=True), "bill").reason == "name_only"
 
 
 def test_in_the_window_an_overheard_yes_still_approves_nothing():
@@ -158,3 +166,54 @@ def test_thats_all_closes_the_window_and_so_does_thanks_with_the_name():
     # A bare thanks is what the speech model hears in silence, so it is thrown away, not obeyed.
     assert decide("Thanks.", FOLLOWING, "bill") == Verdict("drop", reason="empty")
     assert decide("That's all.", IDLE, "bill") == Verdict("drop", reason="name_only")   # nothing to close
+
+
+# -- a name that is an everyday word ------------------------------------------
+
+def windows_list(label, part):
+    from pathlib import Path
+
+    from spelunking.voice.judge import read_list
+
+    rows = read_list(Path(__file__).parent / "data" / "window.tsv")
+    return [row.text for row in rows if row.label == label and row.set == part]
+
+
+def called(text, name="bill"):
+    return match_name(text, name)[0]
+
+
+def test_a_short_name_is_not_heard_in_words_that_only_sound_near_it():
+    for text in ("Will you grab lunch?", "Bills are due Friday.", "Kill the lights.", "Bell rang twice.",
+                 "Till Friday then.", "Billy called again.", "It's right next to the hill."):
+        assert not called(text), text
+    for text in ("Bil, open Notes.", "Byll, open Notes.", "Bill, open Notes."):
+        assert match_name(text, "bill") == (True, "open Notes"), text
+
+
+def test_talking_about_someone_by_the_name_is_not_calling():
+    for text in ("Bill called me yesterday.", "Bill of materials is ready.", "Bill is coming at three.",
+                 "Bill and I went to lunch.", "Bill will be late.", "I asked Bill.", "I love spelunking."):
+        assert not called(text, "spelunking" if "spel" in text else "bill"), text
+    for text in ("Bill can you check my email?", "Bill will you save this?", "Bill open the browser."):
+        assert called(text), text
+
+
+def test_a_sentence_that_only_ends_in_the_everyday_word_is_not_a_call():
+    for text in ("Did you pay the electric bill?", "Send the bill.", "Open the bill.", "How much was the bill?",
+                 "Can you check the phone bill?", "Pull up the electric bill."):
+        assert not called(text), text
+    for text in ("Open Safari, Bill.", "Scroll down Bill.", "Close this window Bill.", "Stop Bill", "Yes Bill",
+                 "What time is it Bill?"):
+        assert called(text), text
+
+
+def test_the_list_for_an_everyday_name_keeps_its_numbers():
+    assert sum(called(t) for t in windows_list("nocall", "dev")) == 0
+    assert sum(called(t) for t in windows_list("call", "dev")) == 14
+
+
+def test_talk_about_a_long_name_is_not_a_call_with_the_next_word_glued_on():
+    for text in ("Spelunking is fun.", "Spelunking was my idea."):
+        assert match_name(text, "spelunking") == (False, ""), text
+    assert match_name("Spelunking, is the Wi-Fi on?", "spelunking")[0]

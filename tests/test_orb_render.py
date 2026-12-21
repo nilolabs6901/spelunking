@@ -92,3 +92,24 @@ def test_a_new_look_eases_in_and_a_still_shows_it_at_once():
 def test_flicker_only_dims():
     a, b = renderer(), renderer()
     assert run(b, Look(flicker=1.0), 0.5).astype(int).sum() < run(a, Look(), 0.5).astype(int).sum()
+
+
+def test_a_small_frame_is_the_same_moment_as_a_large_one():
+    import numpy as np
+    from PIL import Image
+
+    from spelunking.ui.orb_render import Look, OrbRenderer
+
+    from orb_fixtures import disc_texture
+
+    look = Look(energy=2.0)
+    mixed, plain = OrbRenderer(disc_texture(), 184, small=96), OrbRenderer(disc_texture(), 184)
+    for _ in range(30):
+        small = mixed.frame(1 / 20, look, small=True)
+        plain.frame(1 / 20, look)
+    assert small.shape == (96, 96, 4)
+    after, never_small = mixed.frame(1 / 20, look), plain.frame(1 / 20, look)
+    assert after.shape == (184, 184, 4) and np.array_equal(after, never_small)      # one clock for both sizes
+    shrunk = np.asarray(Image.fromarray(never_small, "RGBA").resize((96, 96), Image.BOX), dtype=float)
+    again = mixed.frame(0.0, look, small=True)
+    assert np.abs(shrunk - again).mean() < 8.0                                       # and one picture

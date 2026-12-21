@@ -18,7 +18,7 @@ def test_a_line_per_phrase_and_nothing_written(tmp_path):
     lines = []
     phrases = [Heard("open the report", 0.0, 1.0), Heard("Spelunking, open the report", 2.0, 3.0),
                Heard("Hey, Spelunking.", 4.0, 5.0), Heard("close it", 6.0, 7.0), Heard("close it", 20.0, 21.0)]
-    assert run(Config(voice_addressing="name"), phrases, RulesJudge(), None, lines.append) == 0
+    assert run(Config(voice_addressing="name", keep_listening_s=0), phrases, RulesJudge(), None, lines.append) == 0
     assert lines == ['heard: "open the report"  ->  dropped (name_only)',
                      'heard: "Spelunking, open the report"  ->  taken: "open the report" (name)',
                      'heard: "Hey, Spelunking."  ->  woke (name)',
@@ -153,7 +153,17 @@ def test_main_says_so_when_there_is_no_speech_model(monkeypatch, capsys):
 def test_a_long_sentence_begun_within_eight_seconds_of_the_name_counts():
     lines = []
     said = "open the quarterly report and scroll down to the summary at the end"
-    run(Config(), [Heard("Spelunking.", 10.0, 11.0), Heard(said, 12.0, 21.5),
+    run(Config(keep_listening_s=0), [Heard("Spelunking.", 10.0, 11.0), Heard(said, 12.0, 21.5),
                    Heard("Spelunking.", 30.0, 31.0), Heard("close it", 39.5, 40.5)], RulesJudge(), None, lines.append)
     assert lines[1] == f'heard: "{said}"  ->  taken: "{said}" (awake)'
     assert lines[3] == 'heard: "close it"  ->  dropped (name_only)'
+
+
+def test_it_shows_what_the_conversation_window_would_do():
+    lines = []
+    run(Config(voice_name="bill"), [Heard("Bill, open the report.", 10.0, 11.0), Heard("Make it bigger.", 14.0, 15.0),
+                                    Heard("Did you get lunch yet?", 17.0, 18.0), Heard("That's all.", 20.0, 21.0),
+                                    Heard("Make it bigger.", 22.0, 23.0)], RulesJudge(), None, lines.append)
+    ends = [line.split("->")[1].split("(")[0].strip() for line in lines]
+    assert ends == ['taken: "open the report"', "still listening, judge yes, taken", "still listening, judge no, dropped",
+                    "stopped listening", "dropped"]

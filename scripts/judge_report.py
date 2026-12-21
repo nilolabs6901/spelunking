@@ -1,9 +1,12 @@
 """How the built-in rules do on the list of phrases.
 
     python3 scripts/judge_report.py [--set dev|held|all] [--misses]
+    python3 scripts/judge_report.py --window [--set dev|held|all] [--misses]
 
-Prints one line per kind and the totals. --misses also prints the rows of the
-dev set the rules got wrong; the held set is never printed row by row.
+Prints one line per kind and the totals. --window measures the looser rules used
+in the seconds after a command, and whether a sentence with an everyday word for
+a name calls it. --misses also prints the rows of the dev set the rules got
+wrong; the held set is never printed row by row.
 """
 
 from __future__ import annotations
@@ -15,18 +18,48 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from spelunking.voice.attention import match_name  # noqa: E402
 from spelunking.voice.judge import FOLLOW_UP_TO, Asked, RulesJudge, read_list, score  # noqa: E402
 
 LIST = ROOT / "tests" / "data" / "addressing.tsv"
+WINDOW_LIST = ROOT / "tests" / "data" / "window.tsv"
+WINDOW_NAME = "bill"   # the everyday word the calls in that list are made with
 # The apps the numbers are measured with, so they do not depend on the machine.
 APPS = ("safari", "mail", "slack", "notes", "calendar", "finder", "terminal", "google chrome", "excel")
+
+
+def window_report(which: str, misses: bool) -> int:
+    judge = RulesJudge(APPS)
+
+    def follows(text: str) -> bool:
+        return judge.is_request(Asked(text, last_instruction=FOLLOW_UP_TO, following=True))
+
+    def calls(text: str) -> bool:
+        return match_name(text, WINDOW_NAME)[0]
+
+    rows = [row for row in read_list(WINDOW_LIST) if which in ("all", row.set)]
+    older = [row for row in read_list(LIST) if which in ("all", row.set)]
+    print(f"judge: {judge.name}, set: {which}, in the seconds after a command")
+    for name, label, among, asks, want in (
+            ("requests", "request", rows, follows, True), ("talk", "talk", rows, follows, False),
+            ("requests, older list", "request", older, follows, True), ("talk, older list", "talk", older, follows, False),
+            ("calls by an everyday name", "call", rows, calls, True), ("talk with that word", "nocall", rows, calls, False)):
+        asked = [row for row in among if row.label == label]
+        print(f"  {name:<26} taken {sum(asks(row.text) for row in asked)} of {len(asked)}")
+        for row in asked if misses else ():
+            if row.set == "dev" and asks(row.text) != want:
+                print(f"    {row.text}")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--set", choices=("dev", "held", "all"), default="all")
     parser.add_argument("--misses", action="store_true", help="also print the dev rows the rules got wrong")
+    parser.add_argument("--window", action="store_true", help="measure the seconds after a command instead")
     args = parser.parse_args(argv)
+    if args.window:
+        return window_report(args.set, args.misses)
     rows = [row for row in read_list(LIST) if args.set in ("all", row.set)]
     judge = RulesJudge(APPS)
     print(f"judge: {judge.name}, set: {args.set}, {len(rows)} phrases")

@@ -11,15 +11,40 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterable
 
+from .judge import could_be_asked
 from .phrases import COMMAND_PHRASES, clean_transcript, is_plain_no, is_stop_phrase, normalize, parse_yes_no
 
 EARLY_NO_S = 6.0   # after the judge started a task, how long a plain no stops it
 AWAKE_S = 8.0      # after the name on its own, how long the next phrase counts as meant for it
 RECENT_S = 120.0   # how long the last instruction is told to the judge
+FOLLOW_LIMIT_S = 180.0   # how long after the name the conversation window may go on renewing itself
+MAX_ANSWER_WORDS = 8     # an answer to what it asked is short; anything longer is weighed like the rest
 _GREETINGS = frozenset({"hey", "ok", "okay", "hi", "hello", "yo"})
 # Said to get attention. Beside the name they ask for nothing: "hey there" is not an instruction.
 _CALLING = frozenset({"hey", "hi", "hello", "yo", "there"})
 _EDGE_PUNCTUATION = " ,.;:!?-"
+# Right after the name with no pause, these tell something about someone: "Bill called me".
+_ABOUT_SOMEONE = frozenset({
+    "is", "was", "has", "had", "said", "says", "called", "and", "or", "of", "from", "wants", "wanted", "told", "asked",
+    "got", "gave", "sent", "needs", "needed", "thinks", "thought", "just", "isnt", "wasnt", "hasnt", "wont", "came",
+    "comes", "went", "goes", "does", "doesnt", "didnt", "knows", "knew", "at", "loves", "likes", "liked", "made",
+    "makes", "took", "works", "worked", "looks", "looked", "left", "also", "never", "always",
+})
+_MAY_ASK = frozenset({"will", "would", "can", "could", "should", "did", "do"})   # "Bill can you" asks, "Bill can come" tells
+# A sentence that starts like this and runs into the name tells something: "I love spelunking".
+_TELLING = frozenset({
+    "i", "im", "ive", "ill", "id", "we", "were", "weve", "well", "he", "hes", "she", "shes", "they", "theyre", "its",
+    "it", "thats", "the", "a", "an", "my", "our", "his", "her", "their", "you", "youre", "did", "was", "whos",
+})
+# Names that are everyday words too. Ending a sentence, one of these is more often the word
+# than a call, so what comes before it has to stand as something asked.
+EVERYDAY_NAMES = frozenset("""
+    bill mark rose grace art faith hope jack frank rich chase hunter sky rob pat sue may june april august dawn joy
+    penny ruby crystal amber iris daisy violet lily olive basil ginger pepper sage miles grant drew gene ray dot don
+    lance dean earl duke king max ace buddy computer friday echo nova star sunny orb jay robin wade skip chip cliff
+    heath reed glen stone carol eve harmony melody angel destiny summer autumn winter brook nick pierce trip chuck
+    josh jimmy barb peg bud guy boss genie house home assistant spelunking
+""".split())
 
 
 @dataclass(frozen=True)
@@ -45,6 +70,7 @@ class Scene:
     judge_start_age: float | None   # seconds since the judge started a task that has not clicked or typed yet
     held: bool = False              # said while the talk key was held
     following: bool = False         # begun while the conversation window was open
+    answering: bool = False         # and it asked something, right after being called
 
 
 @dataclass(frozen=True)
@@ -70,8 +96,26 @@ def _distance(a: str, b: str) -> int:
     return previous[-1]
 
 
+def _folded(word: str) -> str:
+    """A word as it sounds: "Bil" and "Byll" are "bil", and so is "Bill"."""
+    word = word.replace("ph", "f").replace("ck", "k").replace("c", "k").replace("y", "i")
+    return "".join(ch for i, ch in enumerate(word) if i == 0 or ch != word[i - 1])
+
+
+def _is_name(word: str, target: str) -> bool:
+    """Whether a heard word is the name, as the speech model may have spelled it.
+
+    A short name is one letter from half a dozen everyday words ("bill" from will,
+    bell, kill, hill, till and bills), so it has to sound the same. A long one is
+    forgiven a letter or two.
+    """
+    if len(target) < 6:
+        return _folded(word) == _folded(target)
+    return _close(word, target)
+
+
 def _close(word: str, target: str) -> bool:
-    """The speech model's spelling of a name is forgiven a little: more for a long name."""
+    """Whether two words are a letter or two apart: more is forgiven for a long one."""
     limit = 2 if len(target) >= 7 else 1 if len(target) >= 4 else 0
     if abs(len(word) - len(target)) > limit:
         return False
@@ -127,7 +171,32 @@ def match_name(text: str, name: str, spellings: Iterable[str] = ()) -> tuple[boo
 
     def named(chunk: list[str]) -> bool:
         joined = "".join(chunk)
-        return bool(joined) and any(_close(joined, target) for target in targets)
+        return bool(joined) and any(_is_name(joined, target) for target in targets)
+
+    everyday = normalize(name) in EVERYDAY_NAMES
+
+    def paused(at: int) -> bool:
+        """Whether the speech model heard a pause after this word."""
+        return words[at][-1:] in ",.;:!?-"
+
+    def told_about(after: int) -> bool:
+        """The name opens the sentence, and the sentence is about its owner."""
+        if after >= len(plain) or paused(after - 1):
+            return False
+        following = plain[after + 1] if after + 1 < len(plain) else ""
+        if plain[after] in _MAY_ASK:
+            return following not in ("you", "we", "i")
+        return plain[after] in _ABOUT_SOMEONE
+
+    def only_ends_in_it(before: int) -> bool:
+        """The name closes the sentence without being called."""
+        rest = " ".join(words[:before])
+        if not rest or paused(before - 1) or is_stop_phrase(rest) or parse_yes_no(rest) is not None:
+            return False
+        if _calls_only(plain[:before], named) or _closes(rest):
+            return False
+        opening = next((p for p in plain if p and p not in _GREETINGS), "")
+        return opening in _TELLING or (everyday and not could_be_asked(rest))
 
     def left(lo: int, hi: int) -> str:
         rest = _rest(words[lo:hi])
@@ -144,11 +213,13 @@ def match_name(text: str, name: str, spellings: Iterable[str] = ()) -> tuple[boo
             if begin + count > len(plain):
                 break
             if named(plain[begin:begin + count]):
+                if told_about(begin + count):
+                    break     # or "Spelunking is fun" would be the name "spelunkingis"
                 return True, left(begin + count, len(words))
     for count in (1, 2, 3):
         if count > len(plain):
             break
-        if named(plain[len(plain) - count:]):
+        if named(plain[len(plain) - count:]) and not only_ends_in_it(len(plain) - count):
             return True, left(0, len(words) - count)
     return False, ""
 
@@ -199,9 +270,12 @@ def decide(text: str, scene: Scene, name: str, spellings: Iterable[str] = ()) ->
     if scene.others_playing:
         return Verdict("drop", reason="playing")
     if scene.following:
-        # Just after a command was taken, the next one needs no name. This comes after
-        # the question, so a yes still takes the name, and after the call check.
-        return Verdict("pass", said, "follow")
+        # Just after a command was taken, the next one needs no name, but it has to sound
+        # like one: people talk to each other right then too. This comes after the
+        # question, so a yes still takes the name, and after the call check.
+        if scene.answering and len(said.split()) <= MAX_ANSWER_WORDS:
+            return Verdict("pass", said, "answer")
+        return Verdict("judge", said, "follow")
     if scene.mode != "smart":
         return Verdict("drop", reason="name_only")
     return Verdict("judge", said)

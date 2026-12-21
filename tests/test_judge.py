@@ -166,3 +166,45 @@ def test_lets_go_back_is_said_to_a_person():
         assert judge.is_request(Asked("Let's go back.", last_instruction=earlier)) is False
     for text in ("Go back.", "Please go back.", "Let's go back to the previous page."):
         assert judge.is_request(Asked(text)) is True, text
+
+
+# -- the conversation window --
+
+def in_window(text, judge=None, last="open the quarterly report"):
+    return (judge or RulesJudge(APPS)).is_request(Asked(text, last_instruction=last, following=True))
+
+
+def test_in_the_window_short_commands_that_lean_on_the_last_one_count():
+    for text in ("Make it bigger.", "No, the other one.", "Delete that one.", "Send it.", "Bigger.", "Keep going.",
+                 "Not that one, the one below it.", "I want you to open the spreadsheet.", "Turn the volume down."):
+        assert in_window(text) is True, text
+        assert RulesJudge(APPS).is_request(Asked(text, last_instruction="x")) is False or "spreadsheet" in text, text
+
+
+def test_in_the_window_people_talking_to_each_other_do_not_count():
+    for text in ("Yeah, I think so too.", "Did you get lunch yet?", "Put it on the counter.", "Close the door, please.",
+                 "Okay, sounds good to me.", "Wait, what did he say?", "Turn off the stove.", "Right, exactly."):
+        assert in_window(text) is False, text
+
+
+def test_the_window_keeps_its_numbers_on_the_rows_it_is_tuned_on():
+    from pathlib import Path
+
+    from spelunking.voice.judge import read_list
+
+    rows = [r for r in read_list(Path(__file__).parent / "data" / "window.tsv") if r.set == "dev" and r.kind == "window"]
+    talk = [r.text for r in rows if r.label == "talk"]
+    asked = [r.text for r in rows if r.label == "request"]
+    assert sum(in_window(t) for t in talk) == 0
+    assert sum(in_window(t) for t in asked) >= 0.85 * len(asked)
+
+
+def test_in_the_window_the_things_people_work_on_count_and_the_things_in_a_room_do_not():
+    for text in ("Close the report.", "Open the invoice.", "Send the proposal to Dana.", "Print the schedule.",
+                 "Summarize the thread.", "Check the dashboard."):
+        assert in_window(text) is True, text
+    for text in ("Close the door.", "Open the garage.", "Send the kids in.", "Check the oven.", "Open the fridge.",
+                 "Save me a seat.", "Find the dog.", "Put the report on my desk.", "Leave the invoice by the door.",
+                 "Did you send the invoice?", "I'll print the schedule.",
+                 "Please find the attached invoice for October."):   # a letter being dictated
+        assert in_window(text) is False, text

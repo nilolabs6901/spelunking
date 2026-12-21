@@ -7,7 +7,9 @@ from spelunking.ui.orb import ORB_BOX
 from spelunking.ui.orb_spot import (
     bar_near_orb,
     clamp_spot,
+    forget_spot,
     home_spot,
+    saved_spot,
     read_spots,
     screen_key,
     spot_from,
@@ -68,3 +70,21 @@ def test_with_the_orb_at_the_top_the_field_opens_below_it():
     spot = bar_near_orb(SCREEN, BAR, orb)
     assert spot.y() == orb.y() + ORB_LIFT                               # the same overlap, mirrored
     assert spot.y() > orb.y()
+
+
+FULL = QRect(0, 0, 1920, 1080)
+
+
+def test_a_spot_survives_a_dock_that_changes_size():
+    spots = read_spots("HP 24 1920x986=0.1,0.1;LG 2560x1415=0.4,0.4;HP 24 1920x989=0.9556,0.9988")
+    assert saved_spot(spots, "HP 24", FULL) == (0.9556, 0.9988)       # the newest of the old ones
+    assert saved_spot(spots, "LG", QRect(0, 0, 2560, 1440)) == (0.4, 0.4)
+    assert saved_spot(spots, "HP 24", QRect(0, 0, 1280, 720)) is None
+    assert saved_spot(spots, "Other", FULL) is None
+    spots[screen_key("HP 24", FULL)] = (0.5, 0.5)
+    assert saved_spot(spots, "HP 24", FULL) == (0.5, 0.5)
+
+
+def test_saving_or_forgetting_a_spot_clears_the_old_ones_of_that_screen():
+    spots = read_spots("HP 24 1920x986=0.1,0.1;LG 2560x1415=0.4,0.4;HP 24 1920x989=0.9,0.9;HP 24 1920x1080=0.5,0.5")
+    assert forget_spot(spots, "HP 24", FULL) == {"LG 2560x1415": (0.4, 0.4)}

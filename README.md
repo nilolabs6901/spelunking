@@ -188,6 +188,13 @@ the text field and captions follow it, opening below the orb when it is at the t
 comes back to the same place next time, kept per screen. "Put the orb back" in the menu
 bar menu returns it to the bottom center. It cannot be dragged while Claude works.
 
+While nobody needs it, the orb rests at a little under half its size. It grows to its full
+size when you call it by name, hold the talk key or open the text field, and while Claude
+works, waits for an answer or listens for your next command. A moment after that is over
+it settles back. In a corner it rests in the corner and grows out of it. Talk in the room
+moves its rings and nothing else. Untick "Small while it waits, full size in use" in
+Settings to keep it full size.
+
 To prepare a picture, start from one of a glowing ball on a dark background and say where
 the ball is: its centre and its radius, in pixels.
 
@@ -222,12 +229,18 @@ brightens while you hold. A tap shorter than a quarter of a second sends nothing
 
 **Keep listening.** After it takes a command, the next one needs no name for 20 seconds,
 so you can go back and forth without saying the name each time. The seconds stop while it
-works and start again when it is done, and the orb stays bright while they last. Each
-command it takes starts them over. "That's all" (or "thanks" with the name) ends them, and
-so do Stop, Esc twice and switching the microphone off. A yes still takes the name or the
-talk key, so an overheard yes approves nothing. Anything else said near the Mac in those
-seconds is taken as a command, whoever says it. Choose 10, 20 or 60 seconds, or Off, under
-"Keep listening" in Settings.
+works and start again when it is done, and the orb stays bright while they last. "That's
+all" (or "thanks" with the name) ends them, and so do Stop, Esc twice and switching the
+microphone off. Choose 10, 20 or 60 seconds, or Off, under "Keep listening" in Settings.
+
+What is said in those seconds has to sound like a command: "make it bigger", "the other
+one", "now open the invoice". Built-in rules weigh it, and other talk near the Mac is
+dropped. What does sound like a command is taken, whoever says it. Each command it takes
+starts the seconds over, but only for three minutes after you last used the name or the
+talk key, not counting the time it works. When Claude's last words were a question, one
+short answer goes through as it is, whatever it sounds like, once for each time you call
+it. A yes to an approval question still takes the name or the talk key, so an overheard
+yes approves nothing.
 
 Settings has "Answer to", with three choices. Name only is the default.
 
@@ -251,18 +264,21 @@ In every choice but Everything:
 
 How the name works:
 
-- It counts at the start of what is said or at the end, and nowhere in between.
-  Spelunking cannot tell a call from a mention there: "I love spelunking" is taken as
-  "I love". If the name is a word that comes up in your own talk, pick another in Settings.
+- It counts at the start of what is said or at the end, and nowhere in between. Talk
+  about it is not a call: "Spelunking is fun" and "I love spelunking" are left alone. That
+  is a guess from the words around it, and it is sometimes wrong. If the name is a word
+  that comes up in your own talk, as "bill" and "will" do, a rarer one in Settings will be
+  misheard less.
 - Said on its own, it opens eight seconds. The next phrase begun in that time is taken,
   however long it is and whoever says it, and then the eight seconds are over. The name
   twice, or with only a greeting ("hey there, Spelunking"), is the name on its own. A
   question that appears closes the eight seconds, so nothing overheard answers it.
-- It is matched loosely, because speech models write it in many ways. If yours writes it
-  oddly, add that spelling under Extra spellings. For the same reason Settings refuses a
-  name that is, or sounds like, a word that stops, answers or greets: "Walt" is one letter
-  from "halt". A stop or a plain no is never taken for the name. Extra spellings follow
-  the same rules, and Settings says which ones it leaves out.
+- It is matched loosely, because speech models write it in many ways. A name of five
+  letters or fewer has to sound the same, or "will" would be taken for "Bill". If yours
+  writes it oddly, add that spelling under Extra spellings. For the same reason Settings
+  refuses a name that is, or sounds like, a word that stops, answers or greets: "Walt" is
+  one letter from "halt". A stop or a plain no is never taken for the name. Extra
+  spellings follow the same rules, and Settings says which ones it leaves out.
 
 `spelunking --listen-test` prints what it hears and what would happen to it. It starts no
 Claude session and writes nothing.
@@ -286,6 +302,13 @@ needed more around them since. Those phrases were used to make that change, so t
 longer measure it, and no fresh measurement has been made. Expect mistakes both ways, and
 more of them where people talk about computers, files or shipping. Watch it in your own
 room with `--listen-test` before you rely on it, and stay on Name only if in doubt.
+
+In the seconds after a command the rules are looser, because "send it" has something to
+lean on. A second list of 120 phrases, commands and talk for exactly that moment
+(`tests/data/window.tsv`), was split the same way. On the part kept aside they took 19 of
+20 commands and none of 20 lines of talk, and on the kept part of the first list, asked in
+that moment, 33 of 36 and 1 of 56. The same warning holds: one author, written phrases, a
+best case. `scripts/judge_report.py --window` prints these numbers.
 
 Two things soften a wrong yes: a task that Smart started stops on a plain "no" in its
 first six seconds, before its first click or keystroke, and Claude still asks before
@@ -339,8 +362,8 @@ prints how the built-in rules do on the list of phrases.
 ## Settings
 
 The settings window covers standing instructions, the model (Fast or Smart), pointer
-speed, the hotkey, whether the microphone starts on, the usage line, the orb and its
-motion, and the microphone: who it answers to, its name, extra spellings of the name, and
+speed, the hotkey, whether the microphone starts on, the usage line, the orb, its size at
+rest and its motion, and the microphone: who it answers to, its name, extra spellings of the name, and
 whether it stays quiet while another app has the microphone. A name that sounds like a
 stop, a yes or a no is refused there. Everything else is in
 `~/.spelunking/config.json`: the model names behind Fast and Smart, screenshot size and
@@ -367,8 +390,8 @@ was said.
   has had very little use so far, or none.
 - Smart is experimental. Its numbers are a best case measured on written phrases (see "Who
   the microphone answers to").
-- The name also counts at the end of a sentence, so a sentence that merely ends with it is
-  acted on.
+- The name also counts at the end of a sentence. Sentences that are plainly about it are
+  left alone, but one that merely ends with it can still be acted on.
 - Spoken commands are English: the words for stop, yes and no, a greeting before the
   name, and all of Smart's rules. Letters outside a to z in a name are dropped, so such a
   name matches poorly. Pick a name in plain letters.

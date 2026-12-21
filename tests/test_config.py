@@ -81,6 +81,7 @@ def test_show_usage_defaults_to_on_and_can_be_switched_off_in_the_file(tmp_path)
 def test_new_settings_have_their_defaults(tmp_path):
     cfg = load(tmp_path / "missing.json")
     assert (cfg.orb, cfg.orb_motion, cfg.voice_addressing) == (True, "full", "name")
+    assert cfg.orb_small_when_idle is True
     assert (cfg.voice_name, cfg.voice_name_spellings) == ("spelunking", "")
     assert (cfg.voice_quiet_on_calls, cfg.voice_quiet_when_playing, cfg.voice_note_seen) == (True, False, False)
 

@@ -33,6 +33,7 @@ class Asked:
     text: str
     task_running: bool = False
     last_instruction: str = ""
+    following: bool = False   # said in the seconds after a command was taken (Keep listening)
 
 
 class Judge(Protocol):
@@ -129,6 +130,58 @@ _FOLLOW_UP = re.compile(
     rf")(?: too| as well| please)?$"
 )
 
+# -- the conversation window. Right after a command was taken, a shorter one makes
+# sense: "make it bigger", "the other one". It still has to sound like one.
+# Words that take up what just happened and ask for nothing themselves:
+_TAKING_UP = _OPENERS + _FOLLOW_UP_STARTS + (
+    "great", "good", "perfect", "nice", "cool", "yes", "yeah", "no", "actually", "wait", "sorry",
+    "i want you to", "i need you to", "id like you to", "go ahead and",
+)
+_SMALL_CHANGE = "bigger|smaller|higher|lower|larger|longer|shorter|wider|louder|quieter|faster|slower|darker|lighter|bolder"
+_WINDOW_WHOLE = re.compile(
+    rf"^(?:(?:a (?:little|bit) )?(?:more|less|{_SMALL_CHANGE})|keep going|carry on|go on|continue|next(?: one)?"
+    rf"|(?:do )?the (?:{_NTH}|same) one|(?:the )?one (?:above|below)(?: (?:it|that))?"
+    rf"|not (?:that|this) one(?: the .+ one| the one .+)?|(?:what|how) about the (?:{_NTH}) one"
+    rf"|what does (?:it|this|that) say|start over|skip (?:it|this|that)(?: one)?)$"
+)
+# Verbs whose object is words to put down: what follows them is content, whoever it mentions.
+_CONTENT_VERBS = ("type", "reply", "rename", "replace", "insert", "search for", "look up")
+# Verbs that, with "it" or "that one" right behind them, are said to a screen. "Put it",
+# "move it", "take it", "turn it" and "leave it" are said across a room all day.
+_IT_VERBS = (
+    "open", "close", "save", "delete", "send", "copy", "paste", "click", "click on", "drag", "scroll", "zoom in on",
+    "make", "change", "remove", "highlight", "find", "search", "show me", "read", "summarize", "print", "archive",
+    "clear", "play", "pause", "undo", "select", "add", "edit", "minimize", "maximize", "bold", "underline",
+    "center", "duplicate", "forward", "share", "download", "upload", "refresh", "reload", "skip", "try",
+)
+_WINDOW_VERBS = _GENERAL_VERBS + ("make", "change", "set", "turn", "pause", "skip", "bold", "underline", "center",
+                                  "duplicate", "mute", "unmute", "swap", "use", "pick", "choose")
+_THIS_ONE = re.compile(
+    rf"^(?:it|that|this|them|those|these)(?: one)?\b|^the (?:{_NTH}|same|other two|ones?|[a-z]+ ones?)\b(?: one)?"
+)
+# Things a follow-up may name that would be too weak on their own.
+_WINDOW_THINGS = (
+    "title", "heading", "font", "font size", "color", "colour", "text", "video", "song", "track", "volume", "sound",
+    "brightness", "button", "chart", "graph", "image", "picture", "logo", "word", "line", "cell", "comma", "period",
+    "background", "margin", "margins", "window", "screen", "menu", "tab", "slide", "slides", "table", "sheet",
+    "trash", "calendar", "formula", "total", "bullet", "bullets", "spacing", "reply", "draft", "subject line",
+)
+# Things people work on, on paper as often as on a screen: "open the report" is for the
+# computer, "put the report on my desk" is not, so only these verbs go with them.
+_WORK_THINGS = (
+    "report", "reports", "invoice", "invoices", "proposal", "contract", "quote", "schedule", "dashboard", "thread",
+    "presentation", "deck", "agenda", "resume", "receipt", "order", "chat", "conversation", "post", "photo", "photos",
+)
+_WORK_VERBS = ("open", "close", "send", "print", "save", "delete", "summarize", "check", "show", "show me", "read",
+               "find", "edit", "copy", "share", "forward", "archive", "pull up", "bring up", "go to", "switch to",
+               "download", "rename", "search")
+_NUMBER_WORDS = frozenset(
+    "one two three four five six seven eight nine ten eleven twelve fifteen twenty fifty hundred thousand".split())
+
+# -- a sentence that ends in the name with no pause before it.
+_DETERMINERS = frozenset("the a an my your our his her their its this that these those each every which what whose no "
+                         "any some another".split())
+
 
 def _starts(words: list[str], phrases: Iterable[str]) -> int:
     """How many words the longest of the phrases takes at the start, or 0."""
@@ -168,6 +221,8 @@ class RulesJudge:
         words = normalize(asked.text).split(" ")
         if words == [""] or len(words) > MAX_WORDS:
             return False
+        if asked.following and self._continues(words):
+            return True
         if asked.last_instruction and self._follows_up(words):
             return True
         said, words = words, self._without_openers(words)
@@ -186,6 +241,42 @@ class RulesJudge:
             if not taken:
                 return words
             words = words[taken:]
+
+    def _continues(self, words: list[str]) -> bool:
+        """Whether this sounds like the next thing to do, said right after a command was taken.
+
+        Looser than a request out of nowhere, because "send it" and "bigger" have
+        something to lean on. Not open: the seconds after a command are exactly
+        when people turn to each other and talk about what just happened.
+        """
+        while True:
+            if _WINDOW_WHOLE.match(" ".join(words)):
+                return True
+            taken = _starts(words, _TAKING_UP)
+            if not taken:
+                break
+            words = words[taken:]
+            if not words:
+                return False
+        if self._commands(words) or self._asks_about_the_screen(words):
+            return True
+        taken = _starts(words, _CONTENT_VERBS)
+        if taken:
+            return bool(words[taken:]) and words[taken:] not in _BARE_OBJECTS
+        if "attached" in words or any(word in _OTHER_PEOPLE or word in _SUBJECTS for word in words):
+            return False
+        taken = _starts(words, _IT_VERBS)
+        if taken and _THIS_ONE.match(" ".join(words[taken:])):
+            return True
+        taken = _starts(words, _WINDOW_VERBS)
+        rest = words[taken:]
+        if not taken or not rest or rest[0] == "me" and words[0] not in _ME_IS_FINE:
+            return False
+        if words[0] == "add" and rest[0] in _NUMBER_WORDS:
+            return True
+        if self._names_a_thing(rest, after_launch_verb=True) or _has(" ".join(rest), _WINDOW_THINGS):
+            return True
+        return bool(_starts(words, _WORK_VERBS)) and _has(" ".join(rest), _WORK_THINGS)
 
     def _names_a_thing(self, words: list[str], after_launch_verb: bool = False) -> bool:
         text = " ".join(words)
@@ -281,6 +372,29 @@ class RulesJudge:
                 break
             rest = rest[1:]
         return len(rest) < len(words) and bool(rest) and self._commands(rest)
+
+
+def could_be_asked(text: str) -> bool:
+    """Whether a phrase, with the name taken off its end, stands as something asked.
+
+    "Scroll down Bill" does. "Did you pay the electric bill" does not: it is a
+    question to a person, and "the electric" is a noun waiting for its last word.
+    """
+    words = normalize(text).split(" ")
+    said = RulesJudge._without_openers(words)
+    if not said or said == [""] or any(w in _OTHER_PEOPLE or w in _SUBJECTS for w in said):
+        return False
+    things = _STRONG_THINGS + _USUAL_THINGS + _HOMONYMS + _WINDOW_THINGS
+    if said[-1] in _DETERMINERS and said[-1] not in ("this", "that"):
+        return False
+    if len(said) > 1 and said[-2] in _DETERMINERS and said[-1] not in things:
+        return False
+    if _starts(said, _COMPUTER_VERBS) or said[:2] == ["go", "back"] or said[0] == "zoom":
+        return True
+    if _starts(said, _QUESTION_STARTS):
+        return not any(w in _LOOKING_BACK for w in said)
+    taken = _starts(said, _LEANING_VERBS + _WINDOW_VERBS + _IT_VERBS + _SEARCH_VERBS + ("call", "tell me"))
+    return bool(taken) and len(said) > taken
 
 
 def installed_app_names(folders: Iterable[Path] = APP_FOLDERS) -> tuple[str, ...]:

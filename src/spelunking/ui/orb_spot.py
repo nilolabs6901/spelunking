@@ -43,10 +43,32 @@ def spot_from(share: tuple[float, float], available: QRect) -> QPoint:
                              available.y() + round(share[1] * room_y)), available)
 
 
-def screen_key(name: str, available: QRect) -> str:
-    """Which screen a spot belongs to: its name and the size of its usable area."""
+def screen_key(name: str, screen: QRect) -> str:
+    """Which screen a spot belongs to: its name and its size."""
     plain = re.sub(r"[;=,]", " ", name or "screen").strip() or "screen"
-    return f"{plain} {available.width()}x{available.height()}"
+    return f"{plain} {screen.width()}x{screen.height()}"
+
+
+def _keys_of(spots: dict[str, tuple[float, float]], name: str, screen: QRect) -> list[str]:
+    """The saved keys that mean this screen, oldest first. A key once held the usable
+    height, which moves by a pixel with the Dock, so one screen can have several."""
+    key = screen_key(name, screen)
+    stem = key.rpartition("x")[0] + "x"
+    return [k for k in spots if k == key or k.startswith(stem) and k[len(stem):].isdigit()
+            and int(k[len(stem):]) <= screen.height()]
+
+
+def saved_spot(spots: dict[str, tuple[float, float]], name: str, screen: QRect) -> tuple[float, float] | None:
+    """Where the orb was left on this screen, or None."""
+    keys = _keys_of(spots, name, screen)
+    key = screen_key(name, screen)
+    return spots[key if key in keys else keys[-1]] if keys else None
+
+
+def forget_spot(spots: dict[str, tuple[float, float]], name: str, screen: QRect) -> dict[str, tuple[float, float]]:
+    """The spots without any for this screen."""
+    gone = _keys_of(spots, name, screen)
+    return {key: share for key, share in spots.items() if key not in gone}
 
 
 def read_spots(text: str) -> dict[str, tuple[float, float]]:

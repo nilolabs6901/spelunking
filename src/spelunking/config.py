@@ -40,6 +40,8 @@ class Config:
     show_usage: bool = True
     orb: bool = True
     orb_motion: str = "full"
+    # The orb rests small and grows to its full size while it is in use.
+    orb_small_when_idle: bool = True
     # Where the orb was dragged to, per screen: "<screen>=<x share>,<y share>;..." (ui/orb_spot.py).
     orb_spots: str = ""
     # Who the microphone answers to: "smart" (the name, or what a judge takes for a

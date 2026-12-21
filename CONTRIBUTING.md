@@ -128,6 +128,13 @@ They put a dialog on someone's screen or move their machine:
   name) and after the check for other apps on the microphone. `_follow_until` is infinite
   while a task runs and gets its seconds when the task ends. Everything that changes the
   orb's listening look goes through `_update_listening_look`.
+- **The conversation window is not an open door.** What is said in it without the name goes
+  to the judge with `Asked.following`, which allows more than a request out of nowhere
+  (`RulesJudge._continues`) and still refuses talk. A yes given that way counts only while
+  the window is open. It renews the window for `FOLLOW_LIMIT_S` after the last call and no
+  longer (`_called_at`), or a talkative room would keep it open all day. After a question
+  from Claude one short answer passes unweighed, once per call (`_may_answer`): without
+  that limit each answer's reply could ask again and let the whole room through.
 - **A stop or a no is never the name.** `decide` weighs a stop phrase and a plain no
   before it looks for the name, and `reserved_name` keeps Settings from accepting a name
   or a spelling within a letter of one. Both halves are needed: the match is loose.
@@ -136,8 +143,9 @@ They put a dialog on someone's screen or move their machine:
   when it began before they ran out (`Heard.started`). Never count them from when a
   transcript arrived: the speech model takes as long as it likes. One taken phrase ends
   them, and so does a question that appears.
-- **Rules are tuned on the `dev` rows only.** `tests/data/addressing.tsv` marks each phrase
-  `dev` or `held`. Change `RulesJudge` against `dev` rows; run `held` rows only to measure.
+- **Rules are tuned on the `dev` rows only.** `tests/data/addressing.tsv` and
+  `tests/data/window.tsv` (the conversation window, and calls by an everyday name) mark
+  each phrase `dev` or `held`. Change `RulesJudge` against `dev` rows; run `held` rows only to measure.
   `scripts/judge_report.py --misses` prints `dev` rows and never a `held` one. If the held
   numbers fail the bar in `tests/test_judge.py`, move the misjudged rows to `dev` and write
   new held rows before tuning again. `test_the_rules_keep_their_numbers_on_the_rows_they_are_tuned_on`
@@ -159,8 +167,13 @@ They put a dialog on someone's screen or move their machine:
   always while Claude works or the settings window is open.
 - **Where the orb goes is plain arithmetic.** `ui/orb_spot.py` keeps it wholly on the
   usable screen, stores its place per screen as a share of the screen (so it survives a
-  new resolution) in `orb_spots`, and puts the text field next to it. A press on the ball
-  is a click unless it moves more than the system's drag distance.
+  new resolution) in `orb_spots`, and puts the text field next to it. The key is the whole
+  screen's size: the usable part changes by a pixel whenever the Dock does. A press on the
+  ball is a click unless it moves more than the system's drag distance.
+- **The orb's window never changes size.** Only the ball in it does, about the point that
+  `OrbWindow._drawn` gives: as far into the window as the window is into the screen. Clicks,
+  drags, the microphone mark and the mask all ask `_drawn`, so none of them may assume the
+  middle of the window. At rest the renderer draws a smaller frame from the same clock.
 - **The orb's picture is the user's file.** The app reads `~/.spelunking/orb.png` and never
   copies, uploads or logs it. Tests use the disc that `tests/orb_fixtures.py` draws. Do not
   add artwork to the repository. The orb drawn by code (`builtin_texture`) stays switched

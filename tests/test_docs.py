@@ -86,12 +86,21 @@ def test_the_documents_say_what_the_second_review_found():
     readme, security, contributing = flat("README.md"), flat("SECURITY.md"), flat("CONTRIBUTING.md")
     # Smart is not presented as proven, and the name's rough edges are said out loud.
     for needle in ("Smart is experimental", "not a blind test", "10 of 50", "took only 19",
-                   '"I love spelunking" is taken as', "whoever says it", "closes the eight seconds",
+                   '"I love spelunking" are left alone', "whoever says it", "closes the eight seconds",
                    "Only the ball takes clicks", "or the file is damaged", "960,540,380"):
         assert needle in readme, needle
     for needle in ("which is experimental", "merely ends with it", "can be its yes"):
         assert needle in security, needle
     for needle in ("_drop_waiting", "reserved_name", "Heard.started", "_watch_orb", "JUDGE_LINE"):
+        assert needle in contributing, needle
+    # What the seconds after a command let through, how that was measured, and the small orb.
+    for needle in ("has to sound like a command", "19 of 20", "window.tsv", "three minutes",
+                   "one short answer", "rests at a little under half its size"):
+        assert needle in readme, needle
+    assert "Anything else said near the Mac in those" not in readme
+    for needle in ("read as one to built-in word rules", "one short answer"):
+        assert needle in security, needle
+    for needle in ("FOLLOW_LIMIT_S", "window.tsv", "OrbWindow._drawn"):
         assert needle in contributing, needle
     # The example circle is a made-up one, not the numbers of anyone's picture.
     assert "1344" not in readme + (ROOT / "scripts" / "make_orb.py").read_text(encoding="utf-8")

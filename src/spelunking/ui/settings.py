@@ -67,6 +67,8 @@ class SettingsDialog(QDialog):
 
         self.orb = QCheckBox("Show the orb when idle")
         self.orb.setChecked(config.orb)
+        self.orb_small = QCheckBox("Small while it waits, full size in use")
+        self.orb_small.setChecked(config.orb_small_when_idle)
         self.motion = QComboBox()
         for key, name in MOTIONS:
             self.motion.addItem(name, key)
@@ -116,6 +118,7 @@ class SettingsDialog(QDialog):
         form.addRow("Orb", self.orb)
         form.addRow("", _hint("Uses the picture at ~/.spelunking/orb.png. Takes effect the next time "
                               "Spelunking starts."))
+        form.addRow("", self.orb_small)
         form.addRow("Motion", self.motion)
         form.addRow("Answer to", self.answer_to)
         uses = {"rules": " Smart uses: built-in rules."}.get(judge, f" Smart uses: {judge}." if judge else "")
@@ -129,8 +132,8 @@ class SettingsDialog(QDialog):
         form.addRow("", _hint("Other ways the speech model writes the name, separated by commas."))
         form.addRow("", self.quiet_on_calls)
         form.addRow("Keep listening", self.keep_listening)
-        form.addRow("", _hint("After a command, the next one needs no name for this long. "
-                              "Anything said near the Mac then counts. \"That's all\" ends it."))
+        form.addRow("", _hint("After a command, the next one needs no name for this long. It still has to "
+                              "sound like one: other talk is dropped. \"That's all\" ends it."))
         form.addRow("Hold to talk", self.talk_key)
         form.addRow("", _hint("Hold the key, talk, let go. It listens even with the microphone off, "
                               "and needs no name."))
@@ -186,6 +189,7 @@ class SettingsDialog(QDialog):
             show_usage=self.usage.isChecked(),
             orb=self.orb.isChecked(),
             orb_motion=self.motion.currentData(),
+            orb_small_when_idle=self.orb_small.isChecked(),
             voice_addressing=self.answer_to.currentData(),
             talk_key=self.talk_key.currentData(),
             keep_listening_s=self.keep_listening.currentData(),

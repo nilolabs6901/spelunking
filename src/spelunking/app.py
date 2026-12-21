@@ -45,12 +45,12 @@ from .ui.bar import MIC_TIP, CommandBar
 from .ui.bridge import UiBridge
 from .ui.fold import Fold
 from .ui.orb import OrbWindow, effective_motion
-from .ui.orb_spot import read_spots, screen_key, spot_from, spot_of, write_spots
+from .ui.orb_spot import forget_spot, read_spots, saved_spot, screen_key, spot_from, spot_of, write_spots
 from .ui.orb_texture import builtin_texture, load_texture
 from .ui.overlay import Overlay
 from .ui.settings import SettingsDialog
 from .usage import TaskUsage, UsageMeter
-from .voice.attention import AWAKE_S, RECENT_S, Heard, Scene, Verdict, decide, is_instruction
+from .voice.attention import AWAKE_S, FOLLOW_LIMIT_S, RECENT_S, Heard, Scene, Verdict, decide, is_instruction
 from .voice.judge import Asked, Judge, installed_app_names, pick_judge
 from .voice.micwatch import MicWatch
 from .voice.phrases import clean_transcript, is_plain_no, is_stop_phrase
@@ -357,11 +357,15 @@ class SpelunkingApp:
         self.watch: MicWatch | None = None
         self._awake_until = 0.0
         self._follow_until = 0.0   # the conversation window: open while a phrase starts before this
+        self._called_at = float("-inf")   # when it was last called: by its name, or with the talk key
+        self._working_from = 0.0   # when the window began to wait for a task
+        self._may_answer = False   # called since the last unweighed answer, so one more may go through
+        self._last_said = ""       # its own last caption, to know whether it asked something
         self._awake_timer: QTimer | None = None
         self._last_instruction: tuple[str, float] | None = None   # kept in memory only, never written down
         self._judge_started: float | None = None   # when a task began on the judge's say-so, until it acts
-        # ticket: (the phrase, the stop count when it was heard, when it was begun)
-        self._judging: dict[int, tuple[str, int, float]] = {}
+        # ticket: (the phrase, the stop count when it was heard, when it was begun, whether in the window)
+        self._judging: dict[int, tuple[str, int, float, bool]] = {}
         self._mic_off_at = float("-inf")   # when the microphone was last switched off
         self._tickets = 0
         self._judge_thread: _JudgeThread | None = None
@@ -455,7 +459,7 @@ class SpelunkingApp:
             texture = builtin_texture()
         motion = effective_motion(self.config.orb_motion, self.backends.shell.reduce_motion())
         try:
-            self.orb = OrbWindow(texture, motion)
+            self.orb = OrbWindow(texture, motion, small_when_idle=self.config.orb_small_when_idle)
         except Exception as err:
             # A picture that loads can still be more than this Mac can draw. The bar is always there.
             self.log("orb stopped: " + _code(type(err).__name__))
@@ -541,6 +545,7 @@ class SpelunkingApp:
         bar.shown_changed.connect(lambda shown: self._place_caption())
         bridge.state.connect(self._on_brain_state)
         bridge.text.connect(lambda text: overlay.caption(text, "info"))
+        bridge.text.connect(self._said)
         bridge.tool.connect(bar.set_activity)
         bridge.tool.connect(self._on_tool)
         bridge.done.connect(self._on_done)
@@ -585,11 +590,9 @@ class SpelunkingApp:
 
     # -- moving the orb ----------------------------------------------------------
 
-    def _orb_screen_key(self, available) -> str:
-        return screen_key(self.qt.primaryScreen().name(), available)
-
     def _saved_orb_spot(self, available):
-        share = read_spots(self.config.orb_spots).get(self._orb_screen_key(available))
+        screen = self.qt.primaryScreen()
+        share = saved_spot(read_spots(self.config.orb_spots), screen.name(), screen.geometry())
         return None if share is None else spot_from(share, available)
 
     def _follow_orb(self) -> None:
@@ -599,13 +602,10 @@ class SpelunkingApp:
             self._place_caption()
 
     def _store_orb_spot(self, share) -> None:
-        available = self.qt.primaryScreen().availableGeometry()
-        spots = read_spots(self.config.orb_spots)
-        key = self._orb_screen_key(available)
-        if share is None:
-            spots.pop(key, None)
-        else:
-            spots[key] = share
+        screen = self.qt.primaryScreen()
+        spots = forget_spot(read_spots(self.config.orb_spots), screen.name(), screen.geometry())
+        if share is not None:
+            spots[screen_key(screen.name(), screen.geometry())] = share
         self.config = dataclasses.replace(self.config, orb_spots=write_spots(spots))
         save(self.config)
 
@@ -724,6 +724,7 @@ class SpelunkingApp:
         if not (text or "").strip():
             return
         self._dispatched = True
+        self._last_said = ""   # what it asked before is answered or passed over
         reason = self._blocked()
         if reason:
             self.bar.set_notice(reason)
@@ -770,9 +771,11 @@ class SpelunkingApp:
 
     # -- speech ---------------------------------------------------------------
 
-    def _scene(self, heard: Heard | None = None, since: float | None = None) -> Scene:
+    def _scene(self, heard: Heard | None = None, since: float | None = None, following: bool = False) -> Scene:
         """What is true right now, for the rules that weigh a phrase. `since` is when a
-        phrase weighed a second time was begun: a call that started after it counts too."""
+        phrase weighed a second time was begun: a call that started after it counts too.
+        `following` says that phrase was heard in the conversation window, and counts only
+        while the window has not been closed."""
         config = self.config
         on_mic = playing = False
         spoken = None if since is None else (since, self._clock())
@@ -794,8 +797,9 @@ class SpelunkingApp:
             others_playing=playing,
             judge_start_age=None if started is None else self._clock() - started,
             held=heard is not None and heard.held,
-            following=(config.keep_listening_s > 0 and heard is not None
-                       and heard.started < self._follow_until),
+            following=(following and self._follow_until > 0 if heard is None else
+                       config.keep_listening_s > 0 and heard.started < self._follow_until),
+            answering=heard is not None and self._may_answer and self._last_said.rstrip().endswith("?"),
         )
 
     def _hear(self, heard: Heard) -> None:
@@ -809,7 +813,7 @@ class SpelunkingApp:
                 # Its words arrived after the microphone was switched off.
                 self._log_voice("voice: drop mic_off")
                 return
-            self._ask_judge(verdict.text, scene.task_running, stamp, heard.started)
+            self._ask_judge(verdict.text, scene.task_running, stamp, heard.started, verdict.reason == "follow")
             return
         self._log_voice(f"voice: {verdict.action} {verdict.reason}")
         self._apply(verdict, stamp, heard.ended)
@@ -838,9 +842,14 @@ class SpelunkingApp:
             self._drop_waiting()
         if verdict.action == "pass":
             self._set_awake(False)
-            if verdict.reason in ("name", "awake", "all", "held", "follow"):
+            if verdict.reason in ("name", "awake", "all", "held", "answer"):
                 self._took(text)
-            if verdict.reason in ("name", "awake", "held", "follow"):
+            if verdict.reason in ("name", "awake", "held"):
+                self._called_at = self._working_from = self._clock()
+                self._may_answer = True
+                self._open_follow()
+            elif verdict.reason == "answer":
+                self._may_answer = False   # one per call: its question must not turn a room into a conversation
                 self._open_follow()
             self._dispatch(text, "voice", stamp)
         elif verdict.action == "close":
@@ -853,15 +862,28 @@ class SpelunkingApp:
     # -- the conversation window ----------------------------------------------------
 
     def _open_follow(self) -> None:
-        """A command was taken: for a while the next one needs no name."""
+        """A command was taken: for a while the next one needs no name. What is said without
+        the name renews the window too, but not for longer than FOLLOW_LIMIT_S after a call."""
         seconds = self.config.keep_listening_s
-        if seconds > 0:
-            self._follow_until = math.inf if self.shown_state in TASK_STATES else self._clock() + seconds
+        if seconds > 0 and self._clock() - self._called_at < FOLLOW_LIMIT_S:
+            if self.shown_state in TASK_STATES:
+                self._hold_follow()
+            else:
+                self._follow_until = self._clock() + seconds
         self._update_listening_look()
+
+    def _hold_follow(self) -> None:
+        """A task runs: the window waits for its end, however long that takes."""
+        if self._follow_until != math.inf:
+            self._follow_until, self._working_from = math.inf, self._clock()
 
     def _close_follow(self) -> None:
         self._follow_until = 0.0
+        self._may_answer = False
         self._update_listening_look()
+
+    def _said(self, text: str) -> None:
+        self._last_said = text
 
     def _update_listening_look(self) -> None:
         """The orb looks awake while the name's seconds, the conversation window or a hold is open."""
@@ -905,16 +927,16 @@ class SpelunkingApp:
     def _awake_look_off(self) -> None:
         self._update_listening_look()
 
-    def _ask_judge(self, text: str, task_running: bool, stamp: int, started: float) -> None:
+    def _ask_judge(self, text: str, task_running: bool, stamp: int, started: float, following: bool) -> None:
         """Nobody said the name and no rule settles it: ask the judge, and do not wait long."""
         last = self._last_instruction
         earlier = last[0] if last is not None and self._clock() - last[1] < RECENT_S else ""
         self._tickets += 1
         ticket = self._tickets
-        if not self._judge_thread.ask(self.judge, ticket, Asked(text, task_running, earlier)):
+        if not self._judge_thread.ask(self.judge, ticket, Asked(text, task_running, earlier, following)):
             self._log_voice("voice: judge busy")
             return
-        self._judging[ticket] = (text, stamp, started)
+        self._judging[ticket] = (text, stamp, started, following)
         QTimer.singleShot(int(JUDGE_WAIT_S * 1000), lambda: self._judge_late(ticket))
 
     def _judge_late(self, ticket: int) -> None:
@@ -926,19 +948,24 @@ class SpelunkingApp:
         waiting = self._judging.pop(ticket, None)
         if waiting is None:
             return   # too late: it was dropped when its time ran out
-        text, stamp, started = waiting
+        text, stamp, started, following = waiting
+        kind = "follow" if following else "judge"
         if answer is not True:
-            self._log_voice(f"voice: judge no {took_ms}ms")
+            self._log_voice(f"voice: {kind} no {took_ms}ms")
             return
-        self._log_voice(f"voice: judge yes {took_ms}ms")
+        self._log_voice(f"voice: {kind} yes {took_ms}ms")
         # Things may have changed while the judge thought: a question appeared, a
         # call started, a stop was pressed. The rules look once more.
-        verdict = decide(text, self._scene(since=started), self.config.voice_name, spellings(self.config))
+        verdict = decide(text, self._scene(since=started, following=following), self.config.voice_name,
+                         spellings(self.config))
         if verdict.action == "judge":
-            if self.manager.stop_count != stamp:
+            # A yes for the window is a looser yes. With the window closed since, it is worth nothing.
+            if self.manager.stop_count != stamp or (following and verdict.reason != "follow"):
                 self._log_voice("voice: drop stopped")
                 return
             self._took(text)
+            if following:
+                self._open_follow()
             self._judge_started = self._clock()
             self._dispatch(text, "voice", stamp)
         else:
@@ -1065,6 +1092,7 @@ class SpelunkingApp:
         self.orb.set_dark(shell.screen_dark())
         self._orb_motion = effective_motion(self.config.orb_motion, shell.reduce_motion())
         self.orb.set_motion(self._orb_motion)
+        self.orb.set_small_when_idle(self.config.orb_small_when_idle)
 
     def _on_brain_state(self, state: str) -> None:
         was_working = self.shown_state in ("thinking", "acting", "paused", "confirm")
@@ -1130,9 +1158,11 @@ class SpelunkingApp:
         if self._follow_until > 0:
             # The window waits while a task runs, and counts its seconds from when it ends.
             if shown in TASK_STATES:
-                self._follow_until = math.inf
+                self._hold_follow()
             elif self._follow_until == math.inf:
-                self._follow_until = self._clock() + self.config.keep_listening_s
+                self._called_at += self._clock() - self._working_from   # working is not talking
+                in_time = self._clock() - self._called_at < FOLLOW_LIMIT_S
+                self._follow_until = self._clock() + self.config.keep_listening_s if in_time else 0.0
             self._update_listening_look()
         if shown != self.shown_state:
             in_task = TASK_STATES + ("confirm",)
@@ -1163,6 +1193,7 @@ class SpelunkingApp:
                 state=self.shown_state, notice=not self.bar.notice.isHidden(),
             )
             self.bar.reveal(revealed, animate=self._orb_motion != "still")
+            self.orb.set_open(revealed)
             self._watch_orb()
         through = working or not revealed
         if through != self._click_through:
@@ -1328,6 +1359,8 @@ class SpelunkingApp:
         mic = self._mic
         if mic is not None:
             mic.release() if state == "up" else mic.cancel()
+            if state != "up":
+                self._log_voice("voice: talk cancelled")   # another key was pressed: it was a shortcut
             if self._talk_opened:
                 # Opened for this hold only: close it, without waiting for the words.
                 self._mic, self._talk_opened = None, False

@@ -505,6 +505,8 @@ def test_settings_carry_the_orb_and_voice_choices(app):
     dialog = SettingsDialog(Config())
     assert dialog.orb.isChecked() and dialog.motion.currentData() == "full"
     assert dialog.answer_to.currentData() == "name" and dialog.quiet_on_calls.isChecked()
+    assert dialog.orb_small.isChecked()
+    dialog.orb_small.setChecked(False)
     dialog.orb.setChecked(False)
     dialog.motion.setCurrentIndex(dialog.motion.findData("still"))
     dialog.answer_to.setCurrentIndex(dialog.answer_to.findData("smart"))
@@ -513,6 +515,9 @@ def test_settings_carry_the_orb_and_voice_choices(app):
     dialog.quiet_on_calls.setChecked(False)
     out = dialog.result_config()
     assert (out.orb, out.orb_motion, out.voice_addressing) == (False, "still", "smart")
+    assert out.orb_small_when_idle is False
+    hints = " ".join(label.text() for label in dialog.findChildren(QtWidgets.QLabel))
+    assert "Anything said near the Mac then counts" not in hints      # the window weighs what it hears
     assert (out.voice_name, out.voice_name_spellings, out.voice_quiet_on_calls) == ("jarvis", "jarvis, jervis", False)
 
 

@@ -76,22 +76,47 @@ def _resized(texture: np.ndarray, side: int) -> np.ndarray:
     return np.ascontiguousarray(texture, dtype=np.float32)
 
 
-class OrbRenderer:
-    def __init__(self, texture: np.ndarray, size: int = FRAME, seed: int = 7) -> None:
+class _Grid:
+    """A frame size: the picture at that size, and where each pixel is around the ball."""
+
+    def __init__(self, texture: np.ndarray, size: int) -> None:
         self.size = n = int(size)
-        self._flat = _resized(texture, n).reshape(-1, 4)
+        self.flat = _resized(texture, n).reshape(-1, 4)
         axis = ((np.arange(n, dtype=np.float32) + 0.5) / n * 2.0 - 1.0) * MARGIN
-        self._x, self._y = np.meshgrid(axis, axis)
-        self._r = r = np.hypot(self._x, self._y)
-        self._theta = np.arctan2(self._y, self._x)
-        self._inside = smoothstep(1.05, 0.97, r)
-        self._reach = np.maximum(r - 1.0, 0.0)
-        self._core = smoothstep(0.85, 0.2, r)
-        self._edge = smoothstep(MARGIN, MARGIN - 0.12, r)
-        self._shade = 0.34 * smoothstep(1.50, 1.0, r) * (1.0 - self._inside)
-        self._near = r > 0.98
+        self.x, self.y = np.meshgrid(axis, axis)
+        self.r = r = np.hypot(self.x, self.y)
+        self.theta = np.arctan2(self.y, self.x)
+        self.inside = smoothstep(1.05, 0.97, r)
+        self.reach = np.maximum(r - 1.0, 0.0)
+        self.core = smoothstep(0.85, 0.2, r)
+        self.edge = smoothstep(MARGIN, MARGIN - 0.12, r)
+        self.shade = 0.34 * smoothstep(1.50, 1.0, r) * (1.0 - self.inside)
+        self.near = r > 0.98
         index = np.clip(np.round((axis / MARGIN + 1.0) * 0.5 * (_NOISE - 1)).astype(np.int64), 0, _NOISE - 1)
-        self._ix, self._iy = np.meshgrid(index, index)
+        self.ix, self.iy = np.meshgrid(index, index)
+
+    def shifted(self, noise: np.ndarray, dx: float, dy: float) -> np.ndarray:
+        return noise[(self.iy + int(dy)) % _NOISE, (self.ix + int(dx)) % _NOISE]
+
+    def sample(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+        """The texture at positions given in rim radii, bilinear."""
+        side = self.size
+        u = np.clip((x / MARGIN + 1.0) * 0.5 * side - 0.5, 0.0, side - 1.001)
+        v = np.clip((y / MARGIN + 1.0) * 0.5 * side - 0.5, 0.0, side - 1.001)
+        u0, v0 = u.astype(np.int64), v.astype(np.int64)
+        fu, fv = (u - u0)[..., None], (v - v0)[..., None]
+        base, flat = v0 * side + u0, self.flat
+        top = flat[base] * (1.0 - fu) + flat[base + 1] * fu
+        bottom = flat[base + side] * (1.0 - fu) + flat[base + side + 1] * fu
+        return top * (1.0 - fv) + bottom * fv
+
+
+class OrbRenderer:
+    """One clock and one look. It draws at the full size, and at `small` as well when that is given."""
+
+    def __init__(self, texture: np.ndarray, size: int = FRAME, seed: int = 7, small: int = 0) -> None:
+        self._full = _Grid(texture, size)
+        self._small = _Grid(texture, small) if small else self._full
         self._wobble_a = _noise(seed + 100, (3, 6))
         self._wobble_b = _noise(seed + 200, (3, 6))
         self._shimmer = _noise(seed + 300, (7, 14, 28))
@@ -109,7 +134,7 @@ class OrbRenderer:
         with self._lock:
             self._pulses.append(self._t)
 
-    def frame(self, dt: float, look: Look) -> np.ndarray:
+    def frame(self, dt: float, look: Look, small: bool = False) -> np.ndarray:
         """Move the clock by dt seconds and draw. uint8, premultiplied RGBA."""
         dt = max(0.0, float(dt))
         slow, fast = 1.0 - math.exp(-dt / 0.22), 1.0 - math.exp(-dt / 0.08)
@@ -127,34 +152,19 @@ class OrbRenderer:
         with self._lock:
             self._pulses = [when for when in self._pulses if self._t - when < _PULSE_S]
             pulses = list(self._pulses)
-        return self._draw(eased, self._tint, look.sparks, pulses)
+        return self._draw(self._small if small else self._full, eased, self._tint, look.sparks, pulses)
 
-    def still(self, look: Look) -> np.ndarray:
+    def still(self, look: Look, small: bool = False) -> np.ndarray:
         """The look as it is once eased in, at the clock as it stands."""
         values = {key: float(getattr(look, key)) for key in self._eased}
         tint = look.tint if look.tint_amount > 0.0 else self._tint
-        return self._draw(values, tint, look.sparks, [])
+        return self._draw(self._small if small else self._full, values, tint, look.sparks, [])
 
     # -- drawing --------------------------------------------------------------
 
-    def _shifted(self, noise: np.ndarray, dx: float, dy: float) -> np.ndarray:
-        return noise[(self._iy + int(dy)) % _NOISE, (self._ix + int(dx)) % _NOISE]
-
-    def _sample(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
-        """The texture at positions given in rim radii, bilinear."""
-        side = self.size
-        u = np.clip((x / MARGIN + 1.0) * 0.5 * side - 0.5, 0.0, side - 1.001)
-        v = np.clip((y / MARGIN + 1.0) * 0.5 * side - 0.5, 0.0, side - 1.001)
-        u0, v0 = u.astype(np.int64), v.astype(np.int64)
-        fu, fv = (u - u0)[..., None], (v - v0)[..., None]
-        base, flat = v0 * side + u0, self._flat
-        top = flat[base] * (1.0 - fu) + flat[base + 1] * fu
-        bottom = flat[base + side] * (1.0 - fu) + flat[base + side + 1] * fu
-        return top * (1.0 - fv) + bottom * fv
-
-    def _draw(self, v: dict, tint, sparks: bool, pulses: list[float]) -> np.ndarray:
-        t, flow, r, theta = self._t, self._flow, self._r, self._theta
-        inside, reach, core = self._inside, self._reach, self._core
+    def _draw(self, g: _Grid, v: dict, tint, sparks: bool, pulses: list[float]) -> np.ndarray:
+        t, flow, r, theta = self._t, self._flow, g.r, g.theta
+        inside, reach, core = g.inside, g.reach, g.core
         energy, level = v["energy"], v["level"]
 
         # The warp: one slow turn of the whole picture, a twist inside, waving wisps outside.
@@ -167,14 +177,14 @@ class OrbRenderer:
         lick = 1.0 - 0.22 * np.sin(_TWO_PI * flow / 3.3 + 3.0 * theta) * np.sin(_TWO_PI * flow / 5.9 - 2.0 * theta + 0.7)
         radius = np.where(r > 1.0, 1.0 + reach * lick, r)
         amp = 0.022 * (0.5 + 0.5 * min(energy, 2.0))
-        wx = amp * (2.0 * self._shifted(self._wobble_a, 9 * self._wob, 5 * self._wob) - 1.0)
-        wy = amp * (2.0 * self._shifted(self._wobble_b, -6 * self._wob, 8 * self._wob) - 1.0)
-        sampled = self._sample(radius * np.cos(angle) + wx, radius * np.sin(angle) + wy)
+        wx = amp * (2.0 * g.shifted(self._wobble_a, 9 * self._wob, 5 * self._wob) - 1.0)
+        wy = amp * (2.0 * g.shifted(self._wobble_b, -6 * self._wob, 8 * self._wob) - 1.0)
+        sampled = g.sample(radius * np.cos(angle) + wx, radius * np.sin(angle) + wy)
         color, alpha = sampled[..., :3], sampled[..., 3]
 
         # Light: shimmer in the bright parts, a slow pulse of the core, now and then a flash.
         hot = smoothstep(0.30, 0.85, color.max(axis=2))
-        shimmer = self._shifted(self._shimmer, 31 * self._shim, 19 * self._shim)
+        shimmer = g.shifted(self._shimmer, 31 * self._shim, 19 * self._shim)
         gain = 1.0 + 0.38 * np.maximum(shimmer - 0.45, 0.0) / 0.55 * hot
         gain = gain * (1.0 + 0.09 * math.sin(_TWO_PI * t / 3.7) * core)
         flash = max(0.0, math.sin(_TWO_PI * (t / 2.9 + 0.3 * math.sin(0.37 * t))) - 0.93) / 0.07
@@ -193,7 +203,7 @@ class OrbRenderer:
         glow = np.asarray(CYAN, dtype=np.float32) + (tint - np.asarray(CYAN, dtype=np.float32)) * amount
 
         breath = 0.5 + 0.5 * math.sin(_TWO_PI * t / 4.6)
-        light = np.where(self._near, (0.10 + 0.07 * breath) * v["halo"]
+        light = np.where(g.near, (0.10 + 0.07 * breath) * v["halo"]
                          * np.exp(-reach / (0.20 * max(v["halo"], 0.05))), 0.0)
         light = light + (0.03 + 0.05 * breath + 0.50 * level) * np.exp(-((r - 1.0) / 0.030) ** 2)
 
@@ -214,23 +224,22 @@ class OrbRenderer:
         color = color + (light + rings)[..., None] * glow
 
         if sparks:
-            self._add_sparks(color, t, energy, glow)
+            self._add_sparks(color, g.size, t, energy, glow)
 
         alpha = np.maximum(alpha, color.max(axis=2))
         # Rings block more of what is behind them, so they also read over a bright window.
         alpha = np.maximum(alpha, np.minimum(rings * 1.6, 0.9))
         # A soft shade under the wisps and the halo, so the glow reads over a bright window too.
-        alpha = alpha + self._shade * (1.0 - alpha)
+        alpha = alpha + g.shade * (1.0 - alpha)
 
-        alpha = np.clip(alpha * self._edge, 0.0, 1.0)
-        color = np.minimum(np.clip(color * self._edge[..., None], 0.0, 1.0), alpha[..., None])
-        out = np.empty((self.size, self.size, 4), dtype=np.uint8)
+        alpha = np.clip(alpha * g.edge, 0.0, 1.0)
+        color = np.minimum(np.clip(color * g.edge[..., None], 0.0, 1.0), alpha[..., None])
+        out = np.empty((g.size, g.size, 4), dtype=np.uint8)
         out[..., :3] = color * 255.0 + 0.5
         out[..., 3] = alpha * 255.0 + 0.5
         return out
 
-    def _add_sparks(self, color: np.ndarray, t: float, energy: float, glow: np.ndarray) -> None:
-        n = self.size
+    def _add_sparks(self, color: np.ndarray, n: int, t: float, energy: float, glow: np.ndarray) -> None:
         period, offset, angle, drift = (self._sparks[:, i] for i in range(4))
         life = 2.4 + 2.6 * period
         cycle, p = np.divmod(t * (0.6 + 0.4 * energy) / life + offset, 1.0)

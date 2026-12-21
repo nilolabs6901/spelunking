@@ -122,7 +122,7 @@ def test_a_dark_display_draws_nothing_new(app):
 def test_a_renderer_that_breaks_reports_once_and_stops(app, monkeypatch):
     orb = make_orb("full")
     got = record(orb.failed)
-    monkeypatch.setattr(orb._renderer, "frame", lambda dt, look: 1 / 0)
+    monkeypatch.setattr(orb._renderer, "frame", lambda *args, **kw: 1 / 0)
     orb.start()
     try:
         assert pump(lambda: len(got) >= 1)
@@ -214,11 +214,11 @@ def test_a_frame_stuck_past_the_stop_does_not_draw_beside_the_new_thread(app, mo
     orb = OrbWindow(disc_texture(), "full")
     stuck, entered, real = threading.Event(), threading.Event(), orb._renderer.frame
 
-    def frame(dt, look):
+    def frame(dt, look, small=False):
         if not entered.is_set():
             entered.set()
             stuck.wait(10)
-        return real(dt, look)
+        return real(dt, look, small=small)
 
     monkeypatch.setattr(orb._renderer, "frame", frame)
     orb.start()
@@ -229,5 +229,151 @@ def test_a_frame_stuck_past_the_stop_does_not_draw_beside_the_new_thread(app, mo
         stuck.set()
         old.join(2)
         assert not old.is_alive() and orb._thread is not old
+    finally:
+        orb.stop()
+
+
+# -- small while it waits, full size in use --
+
+class Clock:
+    def __init__(self):
+        self.t = 100.0
+
+    def __call__(self):
+        return self.t
+
+
+def resting_orb(motion="still", spot=None):
+    from spelunking.ui.orb import OrbWindow
+
+    orb = OrbWindow(disc_texture(), motion, small_when_idle=True)
+    orb._clock = Clock()
+    orb.place(SCREEN, spot)
+    return orb
+
+
+def later(orb, seconds):
+    orb._clock.t += seconds
+    orb._resize()
+
+
+def test_it_rests_small_and_is_full_size_in_use(app):
+    from spelunking.ui.orb import REST_SCALE
+
+    orb = resting_orb("full")
+    assert orb.scale == REST_SCALE and 0.3 < REST_SCALE < 0.5
+    sizes = []
+    orb.set_state("thinking")
+    for _ in range(60):
+        later(orb, 0.01)
+        sizes.append(orb.scale)
+    assert sizes[0] < 0.6 and orb.scale == 1.0              # it grows, it does not jump
+    assert 1.0 < max(sizes) < 1.06                          # and lands with a little spring
+    orb.set_state("idle")
+    later(orb, 0.5)
+    assert orb.scale == 1.0                                 # a pause between two steps does not shrink it
+    later(orb, 1.5)
+    later(orb, 0.2)
+    assert REST_SCALE < orb.scale < 1.0
+    later(orb, 1.0)
+    assert orb.scale == REST_SCALE
+
+
+def test_what_counts_as_in_use(app):
+    for use, stop in ((lambda o: o.set_awake(True), lambda o: o.set_awake(False)),
+                      (lambda o: o.set_open(True), lambda o: o.set_open(False)),
+                      (lambda o: o.flare(), lambda o: None),
+                      (lambda o: o.set_state("confirm"), lambda o: o.set_state("stopped")),
+                      (lambda o: o.set_state("paused"), lambda o: o.set_state("idle"))):
+        orb = resting_orb()
+        use(orb)
+        assert orb.scale == 1.0                             # with motion still, the size changes at once
+        stop(orb)
+        later(orb, 0.7)
+        later(orb, 5.0)
+        assert orb.scale < 0.5
+    orb = resting_orb()
+    orb.set_mic(True)
+    orb.set_level(-10.0)                                    # sound in the room is not someone calling it
+    assert orb.scale < 0.5
+
+
+def test_without_the_setting_it_never_changes_size(app):
+    orb = make_orb("still")
+    orb._clock = Clock()
+    later(orb, 60.0)
+    assert orb.scale == 1.0
+    orb.set_small_when_idle(True)
+    later(orb, 9.0)
+    assert orb.scale < 0.5
+    orb.set_small_when_idle(False)
+    assert orb.scale == 1.0
+
+
+def test_at_rest_only_the_small_ball_is_drawn_and_takes_a_click(app):
+    orb = resting_orb(spot=QtCore.QPoint(868, 460))         # near the middle of the screen
+    img = orb.render_image()
+    assert img.size() == QtCore.QSize(184, 184)             # the window itself keeps its size
+    assert alpha(img, 92, 92) >= 235 and alpha(img, 92, 40) == 0 and alpha(img, 140, 92) == 0
+    middle = orb.pos() + QtCore.QPoint(92, 92)
+    assert orb.covers(middle) and not orb.covers(middle + QtCore.QPoint(50, 0))
+    got = record(orb.clicked)
+    QtTest.QTest.mouseClick(orb, QtCore.Qt.MouseButton.LeftButton, pos=QtCore.QPoint(142, 92))
+    QtTest.QTest.mouseClick(orb, QtCore.Qt.MouseButton.LeftButton, pos=QtCore.QPoint(92, 92))
+    assert len(got) == 1
+    assert orb.covers(middle + QtCore.QPoint(20, 0))        # still easy to hit
+
+
+def test_in_a_corner_it_rests_in_the_corner_and_grows_out_of_it(app):
+    orb = resting_orb(spot=QtCore.QPoint(9000, 9000))       # bottom right
+    small = orb.ball()
+    corner = QtCore.QPoint(1920, 25 + 1055)
+    assert corner.x() - small.right() <= 2 and corner.y() - small.bottom() <= 2
+    assert SCREEN.contains(small.center().toPoint())
+    img = orb.render_image()
+    at = (small.center().toPoint() - orb.pos())
+    assert alpha(img, at.x(), at.y()) >= 235 and alpha(img, 92, 92) < 60
+    orb.set_awake(True)
+    assert orb.ball().center().toPoint() == orb.pos() + QtCore.QPoint(92, 92)
+    assert orb.pos() == QtCore.QPoint(1920 - 184, 25 + 1055 - 184)
+
+
+def test_a_small_orb_is_dragged_by_the_ball_and_reaches_every_edge(app):
+    orb = resting_orb(spot=QtCore.QPoint(9000, 9000))
+    held, free = QtCore.Qt.MouseButton.LeftButton, QtCore.Qt.MouseButton.NoButton
+    at = orb.ball().center().toPoint()
+    mouse(orb, QtCore.QEvent.Type.MouseButtonPress, at - orb.pos(), held)
+    for target in (QtCore.QPoint(1500, 700), QtCore.QPoint(900, 500), QtCore.QPoint(400, 300)):
+        mouse(orb, QtCore.QEvent.Type.MouseMove, target - orb.pos(), held)
+        gap = orb.ball().center().toPoint() - target
+        assert gap.manhattanLength() <= 3                   # the ball stays under the pointer
+    mouse(orb, QtCore.QEvent.Type.MouseMove, QtCore.QPoint(-500, 300) - orb.pos(), held)
+    assert orb.ball().left() <= 1
+    mouse(orb, QtCore.QEvent.Type.MouseButtonRelease, QtCore.QPoint(-500, 300) - orb.pos(), free)
+    later(orb, 0.0)
+    later(orb, 9.0)
+    assert orb.scale < 0.5 and orb.ball().left() <= 1       # and it settles where it was let go
+
+
+def test_the_mark_stays_readable_on_the_small_ball(app):
+    orb = resting_orb(spot=QtCore.QPoint(868, 460))
+    off = orb.render_image()
+    orb.set_mic(True)
+    on = orb.render_image()
+    changed = [(x, y) for x in range(184) for y in range(184) if rgb(off, x, y) != rgb(on, x, y)]
+    wide = max(x for x, _ in changed) - min(x for x, _ in changed)
+    assert 11 <= wide <= 18
+
+
+def test_at_rest_it_draws_the_small_frame_and_in_use_the_full_one(app):
+    orb = resting_orb("full")
+    orb._clock = time.monotonic
+    orb.start()
+    try:
+        assert pump(lambda: orb.frames >= 2)
+        assert orb._image.width() < 120
+        orb.set_awake(True)
+        assert pump(lambda: orb._image.width() == 184)
+        assert pump(lambda: orb.scale == 1.0)               # its own timer carries the change
     finally:
         orb.stop()
