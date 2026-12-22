@@ -1,0 +1,301 @@
+set	label	kind	text
+held	request	plain	Open Safari and go to the New York Times.
+dev	request	plain	Scroll down.
+held	request	plain	Scroll down a little.
+dev	request	plain	Close this window.
+held	request	plain	Open a new tab.
+dev	request	plain	Type hello in the search box.
+dev	request	plain	Click the blue button.
+dev	request	plain	Take a screenshot.
+dev	request	plain	Switch to Slack.
+held	request	plain	Open my downloads folder.
+dev	request	plain	Go back to the previous page.
+dev	request	plain	Search for flights to Denver.
+dev	request	plain	Zoom in.
+held	request	plain	Copy that paragraph.
+dev	request	plain	Paste it into the notes app.
+held	request	plain	Minimize this window.
+dev	request	plain	Open the calendar and show me tomorrow.
+dev	request	plain	Refresh the page.
+dev	request	plain	Close all the tabs except this one.
+dev	request	plain	Open the terminal.
+dev	request	plain	Click on the first result.
+held	request	plain	Rename this file to budget final.
+dev	request	plain	Move this file to the desktop.
+held	request	plain	Delete the last sentence.
+dev	request	plain	Select all the text.
+held	request	plain	Undo that.
+dev	request	plain	Save the document.
+dev	request	plain	Open Excel and make a new spreadsheet.
+dev	request	plain	Go to youtube.com.
+dev	request	plain	Play the next song.
+held	request	plain	Turn the volume down.
+held	request	plain	Clothes this tab.
+dev	request	plain	Open system settings.
+held	request	plain	Find the file called invoice.
+dev	request	plain	Scroll to the bottom of the page.
+dev	request	plain	scroll up
+dev	request	plain	Click the link that says pricing.
+held	request	plain	Open a new window in Chrome.
+dev	request	plain	Empty the trash.
+dev	request	plain	Write click on the desktop.
+dev	request	plain	Send an email to Dana saying I'm running late.
+held	request	plain	Open the email from the bank.
+held	request	plain	Reply to this email and say thanks.
+dev	request	plain	Archive this message.
+dev	request	plain	Create a new folder called taxes.
+held	request	plain	Download the PDF.
+dev	request	plain	Print this page.
+dev	request	plain	Put a meeting with Sara on my calendar for Friday at two.
+dev	request	plain	Quit Safari.
+held	request	plain	Open Finder.
+dev	request	plain	Drag the window to the left side of the screen.
+dev	request	plain	Full screen this video.
+dev	request	plain	Pause the video.
+held	request	plain	Check the weather in Chicago.
+dev	request	plain	Look up the population of Seattle.
+dev	request	plain	Summarize this article.
+held	request	plain	Fill in the form with my address.
+dev	request	plain	Sort this column from A to Z.
+dev	request	plain	Start a new document in Pages.
+held	request	plain	Press enter.
+dev	request	polite	Can you scroll down a bit?
+dev	request	polite	Can you close this window?
+dev	request	polite	Could you open my email?
+dev	request	polite	Please open the settings.
+held	request	polite	Would you click the submit button?
+held	request	polite	Can you take a screenshot of this?
+dev	request	polite	Could you go back a page?
+held	request	polite	Please type my name in the first field.
+dev	request	polite	Can you switch to the other tab?
+dev	request	polite	Will you open the spreadsheet from yesterday?
+dev	request	polite	Let's open the browser.
+held	request	polite	Could you please zoom out a little?
+dev	request	polite	Can you find the downloads folder for me?
+dev	request	polite	Please close all of these windows.
+held	request	polite	Can you search for a pizza place nearby?
+dev	request	polite	Would you mind refreshing the page?
+dev	request	polite	Can you copy this link?
+held	request	polite	Could you make this window bigger?
+held	request	polite	Please scroll back up.
+dev	request	polite	Can you open Slack and check my messages?
+dev	request	polite	Can you open a new tap?
+held	request	question	What's on my screen right now?
+dev	request	question	What does this error message mean?
+held	request	question	How many tabs do I have open?
+held	request	question	What app is using the most memory?
+dev	request	question	Which window is in front?
+held	request	question	What's the name of this file?
+dev	request	question	Where is the save button on this page?
+dev	request	question	What does this page say about shipping?
+dev	request	question	Is my Wi-Fi connected?
+held	request	question	How much battery do I have left?
+dev	request	question	What time is my next meeting on the calendar?
+dev	request	question	Can you read me the first paragraph on this page?
+dev	request	question	What's this pop-up asking me?
+dev	request	question	How much disk space is free?
+dev	request	question	What version of macOS is this?
+dev	request	followup	Now do the same for the second one.
+held	request	followup	Then close it.
+dev	request	followup	Do that again.
+dev	request	followup	Now go back.
+dev	request	followup	Try again.
+dev	request	followup	And the next one too.
+held	request	followup	Now the other one.
+held	request	followup	Also do the third one.
+dev	request	followup	Next, save it.
+dev	request	followup	Again.
+held	request	followup	Now scroll down a bit more.
+dev	request	followup	Then send it.
+dev	request	followup	Okay, now do the one below it.
+dev	request	followup	Same thing for the last file.
+dev	talk	room	Did you see the email from Dana?
+dev	talk	room	Yeah, that works for me.
+held	talk	room	What do you want for dinner tonight?
+dev	talk	room	I think we should leave around six.
+dev	talk	room	The kids have soccer practice on Thursday.
+held	talk	room	Are you coming to the meeting later?
+dev	talk	room	No, I already told him about it.
+dev	talk	room	It's supposed to rain all weekend.
+dev	talk	room	Where did you put the car keys?
+held	talk	room	We need to order more paper towels.
+dev	talk	room	He said the shipment won't get here until Monday.
+dev	talk	room	That's not what I meant.
+dev	talk	room	How was your day?
+dev	talk	room	She's going to be late again.
+dev	talk	room	I don't know, maybe around three.
+dev	talk	room	Let me know when you're ready to go.
+dev	talk	room	The dog needs to go out.
+dev	talk	room	Honestly, I thought the movie was kind of boring.
+dev	talk	room	Do we have any milk left?
+held	talk	room	They moved the deadline to Friday.
+dev	talk	room	Sorry, what did you say?
+dev	talk	room	Okay, sounds good.
+dev	talk	room	My phone has been acting up all week.
+dev	talk	room	You should ask Priya about that.
+held	talk	room	I'll be home by seven.
+dev	talk	room	Who's picking up the pizza?
+dev	talk	room	Wait, is that today?
+dev	talk	room	That reminds me, your mom called earlier.
+held	talk	room	Just leave it on the counter.
+dev	talk	room	We're out of coffee again.
+held	talk	room	So what did the contractor say?
+held	talk	room	I can't believe he actually said that.
+held	talk	room	Hang on a second.
+held	talk	room	Is there any more of that pasta?
+dev	talk	room	Thanks, I appreciate it.
+dev	talk	room	Tell her I said hi.
+dev	talk	room	When does your flight leave?
+dev	talk	room	The traffic was terrible this morning.
+held	talk	room	Are you serious right now?
+dev	talk	room	I told you it was going to be expensive.
+held	talk	room	Come here for a second, I want to show you something.
+held	talk	room	Let's just order takeout.
+dev	talk	room	Did anyone feed the cat?
+dev	talk	room	The meeting got pushed to two thirty.
+dev	talk	room	You want to grab lunch?
+dev	talk	room	I have no idea where that came from.
+dev	talk	room	Good morning, how did you sleep?
+dev	talk	room	Then we went to the lake for the afternoon.
+dev	talk	room	Also, the plumber is coming tomorrow.
+held	talk	room	Now I have to redo the whole thing.
+held	talk	room	Next week is going to be crazy.
+dev	talk	room	Marcus said he'd send the numbers over tonight.
+dev	talk	room	Why is it so cold in here?
+held	talk	room	Because nobody told me, that's why.
+dev	talk	room	Put your shoes on, we're leaving.
+held	talk	room	Whose turn is it to do the dishes?
+dev	talk	room	That window in the kitchen is stuck again.
+dev	talk	room	I left the folder on your desk.
+dev	talk	room	Can you believe how much that cost?
+dev	talk	room	We should probably get going.
+held	talk	room	Mm-hmm.
+dev	talk	room	Oh, nice.
+held	talk	room	Right, exactly.
+held	talk	room	What time is it?
+held	talk	room	I was thinking about painting the bedroom.
+held	talk	room	Her birthday is on the twelfth.
+dev	talk	room	Do you remember the name of that restaurant?
+dev	talk	room	It's in the top drawer.
+dev	talk	room	He's on a call right now.
+dev	talk	room	If it's still raining, we can go tomorrow.
+dev	talk	room	There's a package at the front door.
+held	talk	room	I'm going to run to the store.
+held	talk	room	Have you talked to your brother lately?
+held	talk	room	Wow, that's a lot of people.
+dev	talk	room	Give me five minutes.
+dev	talk	phone	I'll call you back after lunch.
+dev	talk	phone	Hey, it's me. Do you have a minute?
+held	talk	phone	Yeah, I can hear you fine.
+held	talk	phone	No, no, that's fine, go ahead.
+dev	talk	phone	Can you send me the address?
+dev	talk	phone	Uh-huh. Right. Okay.
+dev	talk	phone	I'm just calling to confirm the appointment for tomorrow.
+held	talk	phone	Sorry, you're breaking up.
+dev	talk	phone	Let me check my calendar and get back to you.
+dev	talk	phone	Sure, Tuesday at ten works.
+held	talk	phone	Can you email me the quote by Friday?
+dev	talk	phone	Yes, I'm still here.
+dev	talk	phone	Okay, I'll let him know.
+dev	talk	phone	What was the confirmation number again?
+held	talk	phone	Could you repeat that?
+held	talk	phone	I'm on my way, I'll be there in ten minutes.
+held	talk	phone	Thanks for calling me back.
+dev	talk	phone	No, I didn't get the message.
+dev	talk	phone	Hold on, let me grab a pen.
+dev	talk	phone	All right, talk to you later. Bye.
+held	talk	phone	Is this a good time to talk?
+held	talk	phone	I was wondering if you had any openings next week.
+held	talk	phone	Yeah, just text me when you get there.
+dev	talk	phone	Can you put me through to billing?
+dev	talk	phone	That's the wrong order, I asked for two.
+dev	talk	phone	Okay, send it over and I'll take a look.
+dev	talk	phone	Hi, this is Dana from the front office.
+dev	talk	phone	We can go over the details on Monday.
+dev	talk	phone	Did you get the file I sent?
+dev	talk	phone	Great, see you then.
+dev	talk	self	Okay, where did I put that file?
+dev	talk	self	Hmm, that's weird.
+dev	talk	self	Why isn't this working?
+dev	talk	self	Let me think.
+dev	talk	self	What was I doing?
+held	talk	self	Oh, come on.
+held	talk	self	I need to remember to call the bank.
+dev	talk	self	Okay, so first the report, then the invoices.
+held	talk	self	Where is that email?
+dev	talk	self	That can't be right.
+dev	talk	self	Ugh, I forgot the attachment again.
+held	talk	self	Maybe I should just restart it.
+dev	talk	self	Wait, which tab was that in?
+dev	talk	self	All right, what's next?
+dev	talk	self	I should really clean up this desktop.
+held	talk	self	Why is this page so slow?
+dev	talk	self	Okay, think, think.
+dev	talk	self	Did I save that?
+held	talk	self	So if I move this over here...
+dev	talk	self	No, that's not it.
+dev	talk	dictation	Hi Dana, thanks for getting back to me so quickly.
+dev	talk	dictation	Please find the attached invoice for October.
+dev	talk	dictation	Let me know if you have any questions.
+held	talk	dictation	I wanted to follow up on our conversation from last week.
+dev	talk	dictation	We can deliver the first batch by the end of the month.
+dev	talk	dictation	Best regards.
+held	talk	dictation	Please send the signed copy back by Friday.
+dev	talk	dictation	Open the attached file and review the second page.
+held	talk	dictation	I've copied Marcus on this email so he's in the loop.
+dev	talk	dictation	Per our discussion, the new price is twelve hundred dollars.
+dev	talk	dictation	Could you confirm the delivery address?
+held	talk	dictation	Looking forward to hearing from you.
+dev	talk	dictation	New paragraph.
+dev	talk	dictation	Comma, and thank you again for your patience, period.
+held	talk	dictation	Sorry for the delay in getting this over to you.
+held	talk	hard	Can you grab me a coffee?
+held	talk	hard	Open the door for the dog.
+dev	talk	hard	Send that to Marcus when you get a chance.
+dev	talk	hard	Close the window, it's freezing in here.
+held	talk	hard	Can you hand me that folder?
+dev	talk	hard	Take out the trash before you leave.
+dev	talk	hard	Turn the TV down, please.
+dev	talk	hard	Could you move your car? It's blocking the driveway.
+held	talk	hard	Save me a seat.
+dev	talk	hard	Go find your sister and tell her dinner is ready.
+dev	talk	hard	Show me what you drew at school today.
+held	talk	hard	Play outside until it gets dark.
+dev	talk	hard	Can you check if the oven is off?
+dev	talk	hard	Please copy me on that when you send it out.
+dev	talk	hard	Print out two copies and bring them to the meeting.
+dev	talk	hard	Call Rachel and ask her about Friday.
+dev	talk	hard	Stop it, both of you.
+held	talk	hard	Would you pass the salt?
+held	talk	hard	Go back and get your jacket.
+held	talk	hard	Type it up and leave it on my desk.
+dev	talk	hard	Open your books to page forty.
+dev	talk	hard	Find out what time the game starts.
+dev	talk	hard	Check the mail on your way in.
+held	talk	hard	Can you turn off the lights in the kitchen?
+dev	talk	hard	Delete my number, I mean it.
+dev	talk	hard	Just scroll through and tell me if you see anything you like.
+dev	talk	hard	Move over a little.
+dev	talk	hard	Let's switch seats.
+dev	talk	hard	Search the garage, I think the ladder is in there.
+held	talk	hard	Read me the directions again.
+dev	video	howto	Click File, then choose Save As.
+held	video	howto	Now open your browser and go to settings.
+dev	video	howto	First, open the terminal and type the following command.
+held	video	howto	Scroll down to the bottom of the page and click Sign Up.
+held	video	howto	Next, right click on the layer and select duplicate.
+dev	video	howto	Go ahead and click on the gear icon in the top right corner.
+dev	video	howto	Then you want to drag the clip onto the timeline.
+dev	video	howto	Now click the plus button to add a new slide.
+dev	video	howto	Select the cell and press control C to copy.
+dev	video	howto	Open up your settings app and tap on general.
+held	video	howto	So what we're going to do is open a new tab.
+dev	video	howto	Make sure to hit save before closing the window.
+held	video	howto	Double click the installer and follow the prompts.
+held	video	howto	In the search bar, type in the name of your printer.
+dev	video	howto	Next, we'll open the file menu and choose export.
+dev	video	howto	Just go to the website and click download.
+dev	video	howto	Press command shift four to take a screenshot.
+dev	video	howto	Now paste that code into the editor.
+dev	video	howto	Click on the start menu and open control panel.
+dev	video	howto	Head over to the settings page and scroll down to privacy.

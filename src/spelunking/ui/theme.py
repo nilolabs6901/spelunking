@@ -6,6 +6,9 @@ from PySide6.QtGui import QColor, QFont
 
 PANEL = QColor(24, 24, 27, 238)
 PANEL_BORDER = QColor(255, 255, 255, 36)
+# The bar over the orb: dark blue glass with a thin cyan edge.
+GLASS = QColor(7, 16, 34, 232)
+GLASS_BORDER = QColor(120, 200, 255, 105)
 TEXT = QColor("#F5F5F7")
 TEXT_DIM = QColor(235, 235, 245, 150)
 ACCENT = QColor("#3B9EFF")

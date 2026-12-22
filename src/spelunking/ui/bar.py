@@ -3,7 +3,7 @@ microphone toggle and settings, and the approve or deny row above it."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, QPropertyAnimation, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPalette, QPen, QRegion
 from PySide6.QtWidgets import (
     QAbstractButton, QHBoxLayout, QLabel, QLayout, QLineEdit, QPushButton, QSizePolicy, QVBoxLayout,
@@ -17,6 +17,10 @@ BAR_WIDTH = 600
 PILL_HEIGHT = 56
 # Clear of the Dock and of anything else that lives on the bottom edge.
 BOTTOM_MARGIN = 104
+# With the orb under it, the bar's bottom edge sits 14 px above the sphere: half the
+# orb's box (92) plus the sphere's radius (57) plus that gap.
+ORB_LIFT = 163
+FADE_MS = 150
 
 IDLE_PROMPT = "Ask Spelunking to do something on this Mac"
 ACTIVITY = {
@@ -38,10 +42,14 @@ ACTIVITY = {
 }
 
 
-def bar_position(available: QRect, size: QSize) -> QPoint:
-    """Top-left corner that puts a bar of `size` at the bottom center of `available`."""
+MIC_TIP = "Microphone"
+
+
+def bar_position(available: QRect, size: QSize, lift: int = 0) -> QPoint:
+    """Top-left corner that puts a bar of `size` at the bottom center of `available`,
+    `lift` pixels higher when the orb sits under it."""
     x = available.x() + (available.width() - size.width()) // 2
-    y = available.y() + available.height() - BOTTOM_MARGIN - size.height()
+    y = available.y() + available.height() - BOTTOM_MARGIN - lift - size.height()
     return QPoint(x, y)
 
 
@@ -51,12 +59,13 @@ class Panel(QWidget):
     def __init__(self, radius: float, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._radius = radius
+        self.glass = False
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(theme.PANEL_BORDER, 1))
-        painter.setBrush(theme.PANEL)
+        painter.setPen(QPen(theme.GLASS_BORDER if self.glass else theme.PANEL_BORDER, 1))
+        painter.setBrush(theme.GLASS if self.glass else theme.PANEL)
         painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), self._radius, self._radius)
 
 
@@ -78,6 +87,20 @@ class StatusDot(QWidget):
         painter.drawEllipse(QRectF(1, 1, 8, 8))
 
 
+def paint_microphone(painter: QPainter, color: QColor) -> None:
+    """The microphone glyph, drawn in a 34 px box. The orb draws the same one, smaller."""
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(color)
+    painter.drawRoundedRect(QRectF(13.5, 8, 7, 12), 3.5, 3.5)
+    pen = QPen(color, 1.6)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    painter.setPen(pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawArc(QRectF(10.5, 9.5, 13, 13), 180 * 16, 180 * 16)
+    painter.drawLine(QPointF(17, 22.5), QPointF(17, 26))
+    painter.drawLine(QPointF(13.5, 26), QPointF(20.5, 26))
+
+
 class IconButton(QAbstractButton):
     """A round button with a drawn icon: "mic", "stop" or "settings"."""
 
@@ -85,6 +108,7 @@ class IconButton(QAbstractButton):
         super().__init__(parent)
         self.kind = kind
         self.level = 0.0
+        self.paused = False   # the microphone is yielding to another app: two bars over it
         self.setFixedSize(34, 34)
         self.setToolTip(tip)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -117,16 +141,15 @@ class IconButton(QAbstractButton):
             painter.setPen(QPen(ring, 2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawEllipse(QRectF(1.5, 1.5, 31, 31))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(color)
-        painter.drawRoundedRect(QRectF(13.5, 8, 7, 12), 3.5, 3.5)
-        pen = QPen(color, 1.6)
-        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        painter.setPen(pen)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawArc(QRectF(10.5, 9.5, 13, 13), 180 * 16, 180 * 16)
-        painter.drawLine(QPointF(17, 22.5), QPointF(17, 26))
-        painter.drawLine(QPointF(13.5, 26), QPointF(20.5, 26))
+        if self.paused:
+            color = QColor(color)
+            color.setAlphaF(0.4)
+        paint_microphone(painter, color)
+        if self.paused:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(theme.AMBER)
+            painter.drawRoundedRect(QRectF(21, 19, 3.4, 10), 1.5, 1.5)
+            painter.drawRoundedRect(QRectF(26.6, 19, 3.4, 10), 1.5, 1.5)
 
     def _paint_sliders(self, painter: QPainter, color: QColor) -> None:
         pen = QPen(color, 1.8)
@@ -204,6 +227,7 @@ class CommandBar(QWidget):
     focus_changed = Signal(bool)
     dismissed = Signal()
     resized = Signal()
+    shown_changed = Signal(bool)
 
     def __init__(self, config: Config, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -212,6 +236,11 @@ class CommandBar(QWidget):
         self._activity = ""
         self._pause_note = ""
         self._available: QRect | None = None
+        self._lift = 0
+        self._orb: QRect | None = None
+        self._base_opacity = 1.0
+        self._fade: QPropertyAnimation | None = None
+        self.revealed = True
         self.setWindowTitle("Spelunking")
         self.setWindowFlags(
             Qt.WindowType.Window
@@ -258,7 +287,7 @@ class CommandBar(QWidget):
         self.input.setPalette(palette)
         self.input.returnPressed.connect(self._submit)
         self.input.installEventFilter(self)
-        self.mic_button = IconButton("mic", "Microphone")
+        self.mic_button = IconButton("mic", MIC_TIP)
         self.mic_button.setCheckable(True)
         self.mic_button.clicked.connect(lambda checked: self.mic_toggled.emit(bool(checked)))
         self.stop_button = IconButton("stop", "Stop (or press Esc twice)")
@@ -291,6 +320,10 @@ class CommandBar(QWidget):
         column.addWidget(_label("Okay to go ahead?", 12, theme.TEXT_DIM, QFont.Weight.DemiBold))
         self.confirm_text = _label("", 15, theme.TEXT)
         column.addWidget(self.confirm_text)
+        # How to approve by voice. Shown only while the microphone listens for its name.
+        self.confirm_hint = _label("", 12, theme.TEXT_DIM)
+        self.confirm_hint.hide()
+        column.addWidget(self.confirm_hint)
         row = QHBoxLayout()
         row.setContentsMargins(0, 8, 0, 0)
         row.setSpacing(8)
@@ -362,6 +395,20 @@ class CommandBar(QWidget):
         self.mic_button.level = max(0.0, min(1.0, (db + 50.0) / 40.0))
         self.mic_button.update()
 
+    def set_voice_hint(self, text: str) -> None:
+        """The line inside a question that says how to approve by voice. "" hides it."""
+        self.confirm_hint.setText(text or "")
+        self.confirm_hint.setVisible(bool(text))
+
+    def set_mic_yielding(self, on: bool, tip: str = "") -> None:
+        """Show the microphone as waiting for another app to be done with it."""
+        on = bool(on)
+        tip = tip if on and tip else MIC_TIP
+        if on != self.mic_button.paused or tip != self.mic_button.toolTip():
+            self.mic_button.paused = on
+            self.mic_button.setToolTip(tip)
+            self.mic_button.update()
+
     def set_notice(self, text: str) -> None:
         self.notice_text.setText(text or "")
         self.notice.setVisible(bool(text))
@@ -371,7 +418,56 @@ class CommandBar(QWidget):
         self.usage_text.setText(text or "")
         self.usage_text.setVisible(bool(text))
 
+    def set_glass(self, on: bool) -> None:
+        """The dark blue glass look the bar wears over the orb."""
+        for panel in self.findChildren(Panel):
+            panel.glass = bool(on)
+            panel.update()
+
+    def set_anchor(self, orb: QRect | None) -> None:
+        """Sit next to the orb at this place on the screen, or at the bottom centre with no orb."""
+        self._orb = QRect(orb) if orb is not None else None
+        self._reposition()
+
+    def set_base_opacity(self, value: float) -> None:
+        """How solid the bar is when it shows: fainter while Spelunking works."""
+        self._base_opacity = float(value)
+        if self.revealed:
+            self._end_fade()
+            self.setWindowOpacity(self._base_opacity)
+
+    def reveal(self, on: bool, animate: bool = True) -> None:
+        """Show the bar, or fold it away. Folded is fully see-through, not hidden: the
+        window stays where it is, so nothing about it has to be set up again."""
+        on = bool(on)
+        changed = on != self.revealed
+        target = self._base_opacity if on else 0.0
+        self.revealed = on
+        if not changed:
+            # Asked for what it already is: leave a fade in progress alone.
+            if self._fade is None:
+                self.setWindowOpacity(target)
+            return
+        self._end_fade()
+        if animate:
+            fade = QPropertyAnimation(self, b"windowOpacity", self)
+            fade.setDuration(FADE_MS)
+            fade.setStartValue(self.windowOpacity())
+            fade.setEndValue(target)
+            fade.start()
+            self._fade = fade
+        else:
+            self.setWindowOpacity(target)
+        self.shown_changed.emit(on)
+
+    def _end_fade(self) -> None:
+        fade, self._fade = self._fade, None
+        if fade is not None:
+            fade.stop()
+            fade.deleteLater()
+
     def focus_input(self) -> None:
+        self.reveal(True, animate=False)
         self.show()
         self.raise_()
         self.activateWindow()
@@ -385,8 +481,14 @@ class CommandBar(QWidget):
     # -- internals ------------------------------------------------------------
 
     def _reposition(self) -> None:
-        if self._available is not None:
-            self.move(bar_position(self._available, self.size()))
+        if self._available is None:
+            return
+        if self._orb is not None:
+            from .orb_spot import bar_near_orb
+
+            self.move(bar_near_orb(self._available, self.size(), self._orb))
+        else:
+            self.move(bar_position(self._available, self.size(), self._lift))
 
     def _submit(self) -> None:
         text = self.input.text().strip()

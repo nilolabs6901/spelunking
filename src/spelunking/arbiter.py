@@ -14,9 +14,28 @@ from typing import Callable
 from .keys import KeyCombo
 
 
+# Modifier keys macOS tells apart by side: keycode -> (name, the flag bit that is set
+# while that one key is down). Only these can be held to talk.
+_MODIFIER_KEYS = {
+    61: ("right_option", 0x40),
+    58: ("left_option", 0x20),
+    54: ("right_command", 0x10),
+    62: ("right_control", 0x2000),
+}
+
+
+def modifier_event(keycode: int, flags: int, synthetic: bool, t: float) -> "RawEvent | None":
+    """A modifier key pressed or let go on its own (a flags-changed event), or None."""
+    known = _MODIFIER_KEYS.get(int(keycode))
+    if known is None:
+        return None
+    name, bit = known
+    return RawEvent("modifier", synthetic, t, key=name, down=bool(int(flags) & bit))
+
+
 @dataclass(frozen=True)
 class RawEvent:
-    kind: str  # "key_down", "mouse_move", "mouse_down", "scroll"
+    kind: str  # "key_down", "mouse_move", "mouse_down", "scroll", "modifier"
     synthetic: bool
     t: float
     key: str | None = None
@@ -24,6 +43,7 @@ class RawEvent:
     dx: float = 0.0
     dy: float = 0.0
     repeat: bool = False  # a key held down long enough to auto-repeat
+    down: bool = False    # for "modifier": pressed (True) or let go (False)
 
 
 # The fn flag rides along on arrow and function keys, so it never decides a match.
@@ -38,6 +58,7 @@ class InputArbiter:
         on_user_activity: Callable[[], None],
         on_kill: Callable[[], None],
         on_hotkey: Callable[[], None],
+        on_talk: Callable[[str], None] | None = None,
         esc_window_s: float = 1.0,
         move_threshold: float = 6.0,
         move_window_s: float = 0.3,
@@ -46,6 +67,9 @@ class InputArbiter:
         self._on_user_activity = on_user_activity
         self._on_kill = on_kill
         self._on_hotkey = on_hotkey
+        self._on_talk = on_talk
+        self._talk_key: str | None = None
+        self._talking = False
         self.esc_window_s = esc_window_s
         self.move_threshold = move_threshold
         self.move_window_s = move_window_s
@@ -71,12 +95,29 @@ class InputArbiter:
         with self._lock:
             self._hotkey = hotkey
 
+    def set_talk_key(self, key: str) -> None:
+        """The modifier held to talk ("right_option" and so on), or "off"."""
+        with self._lock:
+            self._talk_key = None if key == "off" else key
+            self._talking = False
+
     def feed(self, ev: RawEvent) -> None:
         if ev.synthetic:
             return
         callback = None
         first = None  # runs before `callback`
+        talk = None   # "down", "up" or "cancel", for on_talk
         with self._lock:
+            if ev.kind == "modifier":
+                # A modifier on its own is never the user taking over a task.
+                if ev.key is not None and ev.key == self._talk_key:
+                    if ev.down and not self._talking:
+                        self._talking, talk = True, "down"
+                    elif not ev.down and self._talking:
+                        self._talking, talk = False, "up"
+            elif ev.kind == "key_down" and self._talking and not ev.repeat:
+                # Another key while the talk key is held: a shortcut such as option+e.
+                self._talking, talk = False, "cancel"
             if ev.kind == "key_down":
                 mods = ev.mods - _IGNORED_MODS
                 is_hotkey = ev.key == self._hotkey.key and mods == self._hotkey.mods - _IGNORED_MODS
@@ -119,6 +160,8 @@ class InputArbiter:
                     self._moved = 0.0
                     self._pointer_touch = ev.t
                     callback = self._on_user_activity
+        if talk is not None and self._on_talk is not None:
+            self._on_talk(talk)
         if first is not None:
             first()
         if callback is not None:

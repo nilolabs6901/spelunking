@@ -1,0 +1,171 @@
+set	label	kind	text
+dev	request	window	Now open Safari.
+held	request	window	Make it bigger.
+dev	request	window	No, the other one.
+dev	request	window	Scroll down a bit more.
+dev	request	window	Delete that one.
+held	request	window	Send it.
+dev	request	window	Okay now close it.
+held	request	window	Type hello there.
+held	request	window	Go to the next page.
+dev	request	window	Click the blue button.
+held	request	window	Undo that.
+held	request	window	A little lower.
+held	request	window	Now search for forklift parts in Tampa.
+dev	request	window	Open the second result.
+dev	request	window	Save it as a PDF.
+dev	request	window	What does it say?
+held	request	window	Read that to me.
+dev	request	window	Make the title bold.
+dev	request	window	Change the color to red.
+dev	request	window	Copy that and paste it into Notes.
+dev	request	window	Now reply and say I'll be there at three.
+dev	request	window	Can you make that shorter?
+dev	request	window	Go back.
+dev	request	window	Try again.
+held	request	window	Bigger.
+dev	request	window	Keep going.
+dev	request	window	Move it to the left.
+dev	request	window	Rename it to budget.
+held	request	window	Close the other tabs.
+dev	request	window	Add a row at the bottom.
+dev	request	window	And open my calendar.
+dev	request	window	Show me the first one again.
+dev	request	window	I want you to open the spreadsheet.
+held	request	window	What's on the screen right now?
+dev	request	window	Zoom in on that chart.
+dev	request	window	Pause the video.
+dev	request	window	Great, now print it.
+dev	request	window	Not that one, the one below it.
+dev	request	window	Turn the volume down.
+dev	request	window	Put it in the trash folder.
+held	request	window	Highlight the whole paragraph.
+held	request	window	Fill in the rest of the form.
+dev	request	window	Then hit enter.
+held	request	window	Which tab is that?
+held	request	window	Now do the same for the second one.
+dev	request	window	Put a comma after hello.
+dev	request	window	Set the font size to fourteen.
+dev	request	window	Go to my inbox.
+dev	request	window	Click on it.
+held	request	window	Replace the first word with thanks.
+dev	request	window	Look up the weather in Orlando.
+held	request	window	Summarize this page.
+dev	request	window	Play the next song.
+held	request	window	Drag it to the desktop.
+held	request	window	Next one.
+dev	request	window	Now add three and six.
+dev	request	window	Clear it and start over.
+dev	request	window	Create a new folder called invoices.
+dev	request	window	Forward it to Dana.
+held	request	window	Skip this one.
+held	talk	window	Yeah, I think so too.
+held	talk	window	We should probably head out soon.
+dev	talk	window	Did you get lunch yet?
+dev	talk	window	Hang on, somebody's at the door.
+dev	talk	window	I'll call him back after this.
+dev	talk	window	That's what I told her.
+held	talk	window	Put it on the counter.
+dev	talk	window	Give it to your sister.
+held	talk	window	Can you grab the keys?
+held	talk	window	Close the door, please.
+dev	talk	window	Turn off the stove.
+dev	talk	window	It's fine, don't worry about it.
+dev	talk	window	What time are we leaving?
+held	talk	window	He said the truck was late again.
+dev	talk	window	No way, seriously?
+dev	talk	window	Honestly I have no idea.
+dev	talk	window	How much did they charge you?
+held	talk	window	The meeting got moved to Thursday.
+dev	talk	window	Move your shoes, please.
+dev	talk	window	Take the dog out before dinner.
+held	talk	window	Let me see what he wants.
+held	talk	window	I'm just testing something here.
+held	talk	window	Okay, sounds good to me.
+dev	talk	window	Oh, that's cool.
+dev	talk	window	Look at that, it's working.
+dev	talk	window	Is she coming with us?
+held	talk	window	Where did you put the scissors?
+held	talk	window	Tell her I said hi.
+held	talk	window	Wait, what did he say?
+held	talk	window	This thing is so slow today.
+dev	talk	window	Good morning, how are you?
+dev	talk	window	Alright, I've got to run.
+dev	talk	window	They want a quote by Friday.
+dev	talk	window	You can leave it there.
+held	talk	window	Pick up some milk on the way home.
+dev	talk	window	Come here for a second.
+held	talk	window	Right, exactly.
+held	talk	window	I love that song.
+held	talk	window	Hold this for me.
+dev	talk	window	What do you want for dinner?
+dev	talk	window	Thanks for calling, bye.
+dev	talk	window	It was open when I got here.
+dev	talk	window	So what happened next?
+dev	talk	window	Get in the car.
+dev	talk	window	Sit down, please.
+dev	talk	window	Who left the light on?
+dev	talk	window	Write that down before you forget.
+dev	talk	window	That one's mine.
+dev	talk	window	Start the car, I'll be right there.
+held	talk	window	Clean up your room.
+dev	talk	window	Daddy, look at this!
+dev	talk	window	Can I have a snack?
+dev	talk	window	Two coffees, please.
+dev	talk	window	The forklift needs a new battery.
+dev	talk	window	Send him in.
+dev	talk	window	Let's go, we're late.
+dev	talk	window	Wow, look how small it gets.
+dev	talk	window	Maybe tomorrow.
+held	talk	window	Turn left at the light.
+dev	talk	window	She's on the other line.
+dev	call	name	Bill, open Safari.
+dev	call	name	Hey Bill, what's on my calendar?
+dev	call	name	Bill open the browser.
+dev	call	name	Open Safari, Bill.
+dev	call	name	Close this window, Bill.
+held	call	name	Scroll down Bill.
+held	call	name	Bill, stop.
+dev	call	name	Stop, Bill.
+dev	call	name	Bill can you check my email?
+dev	call	name	Okay Bill, go back.
+held	call	name	Bil, open Notes.
+dev	call	name	Bill, pay attention to this page.
+held	call	name	Bill search for flights to Denver.
+held	call	name	What's this error, Bill?
+dev	call	name	Yes, Bill.
+dev	call	name	Bill, download my phone bill.
+dev	call	name	Bill, will you save this?
+dev	call	name	Take a screenshot Bill.
+held	call	name	Bill, call it draft two.
+dev	call	name	Can you zoom in, Bill?
+dev	nocall	name	Will you grab lunch?
+dev	nocall	name	Did you pay the electric bill?
+held	nocall	name	I sent them the bill.
+held	nocall	name	Bills are due Friday.
+dev	nocall	name	Bill called me yesterday.
+dev	nocall	name	Bill of materials is ready.
+held	nocall	name	Kill the lights.
+dev	nocall	name	Fill the tank before you go.
+dev	nocall	name	Billy called again.
+held	nocall	name	Send the bill.
+dev	nocall	name	How much was the bill?
+held	nocall	name	Bell rang twice.
+dev	nocall	name	It's right next to the hill.
+dev	nocall	name	Till Friday then.
+dev	nocall	name	Bill is coming at three.
+held	nocall	name	Bill and I went to lunch.
+held	nocall	name	Can you check the phone bill?
+held	nocall	name	I asked Bill.
+held	nocall	name	Download the water bill.
+dev	nocall	name	Pull up the electric bill.
+dev	nocall	name	Bill said it was fine.
+dev	nocall	name	Who's paying the bill?
+dev	nocall	name	That's a big bill.
+dev	nocall	name	Will it rain today?
+dev	nocall	name	Open the bill.
+dev	nocall	name	Still waiting on the bill.
+dev	nocall	name	I don't know, ask Bill.
+dev	nocall	name	Bill's truck is outside.
+dev	nocall	name	Split the bill.
+held	nocall	name	We met Bill.
